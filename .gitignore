@@ -1,0 +1,12 @@
+.gradle/
+build/
+.cxx/
+.idea/
+local.properties
+*.apk
+*.jks
+*.keystore
+# Große Dateien holt tools/hole_modelle.sh
+app/libs/
+app/src/main/assets/modelle/
+.kotlin/

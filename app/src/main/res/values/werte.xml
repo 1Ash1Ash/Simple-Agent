@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Simple-Agent</string>
+    <string name="stimme">Simple-Agent Stimme (Deutsch, offline)</string>
+    <string name="diktat">Simple-Agent Diktat (Deutsch, offline)</string>
+    <string name="recht_steuern">Eigene Apps per Simple-Agent steuern</string>
+    <color name="nacht">#07070D</color>
+    <style name="Neon" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nacht</item>
+        <item name="android:colorBackground">@color/nacht</item>
+    </style>
+    <style name="Neon.Fenster" parent="android:Theme.Material.Dialog.NoActionBar" />
+</resources>

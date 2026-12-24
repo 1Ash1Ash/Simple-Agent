@@ -1,0 +1,46 @@
+sag mir in einer viertelstunde bescheid	timer	viertelstunde		
+timer eine stunde dreißig	timer	stunde dreißig		
+zähl mal fünf minuten runter	timer	fünf minuten		
+erinnere mich in zwanzig minuten an die pizza	timer	zwanzig minuten	pizza	
+weck mich um viertel nach sechs	wecker	viertel nach sechs		
+ich will morgen um acht uhr aufstehen	wecker	morgen um acht		
+kannst du mich um 5 uhr 45 wecken	wecker	5 uhr 45		
+stell den wecker auf sieben	wecker	sieben		
+trag für dienstag um 10 uhr friseur ein	termin_neu	dienstag um 10	friseur	
+neuer termin morgen um 18 uhr essen mit lisa	termin_neu	morgen um 18	essen mit lisa	
+am dritten januar habe ich geburtstag trag das ein	termin_neu	dritten januar	geburtstag	
+mittwoch 14 uhr meeting mit dem chef in den kalender	termin_neu	mittwoch 14	meeting	
+habe ich morgen was vor	termine_lesen	morgen		
+welche termine habe ich am freitag	termine_lesen	freitag		
+lies mir meinen kalender für heute vor	termine_lesen	heute		
+was mache ich übermorgen	termine_lesen	übermorgen		
+öffne die kamera	app_oeffnen		kamera	
+starte whatsapp	app_oeffnen		whatsapp	
+zeig mir youtube	app_oeffnen		youtube	
+ich möchte in die einstellungen	app_oeffnen		einstellungen	
+mach das licht am handy an	lampe			an
+taschenlampe aus	lampe			aus
+ich sehe nichts mach mal hell	lampe			an
+licht wieder aus bitte	lampe			aus
+mach lauter	lautstaerke			lauter
+ich höre kaum was	lautstaerke			lauter
+lautstärke auf fünfzig prozent	lautstaerke			50
+mach das handy stumm	lautstaerke			stumm
+etwas leiser bitte	lautstaerke			leiser
+stopp die musik	musik			pause
+spiel das lied davor nochmal	musik			zurück
+das lied gefällt mir nicht überspring das	musik			weiter
+musik an	musik			start
+bring mich nach hause	navigation		hause	
+navigiere zur alexanderstraße 5 in berlin	navigation		alexanderstraße 5	
+ich will zum nächsten supermarkt fahren	navigation		supermarkt	
+wer hat die relativitätstheorie erfunden	hilfe			
+erzähl mir einen witz	hilfe			
+ruf mama an	hilfe			
+schreib eine mail an meinen chef	hilfe			
+wie wird das wetter morgen	hilfe			
+übersetze guten morgen ins spanische	hilfe			
+stell einen timer auf fünf minuten und mach das licht aus	hilfe			
+was ist die hauptstadt von australien	hilfe			
+lösche alle meine fotos	hilfe			
+bestell mir eine pizza	hilfe			

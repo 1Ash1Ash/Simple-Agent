@@ -1,0 +1,273 @@
+package de.simpleagent
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.AlarmClock
+import android.provider.CalendarContract
+import android.provider.Settings
+import android.view.KeyEvent
+import de.simpleagent.kern.*
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+
+/** Macht aus einem [Befehl] einen fertigen [Plan]. Ausgeführt wird erst über das Gehirn, nach der Freigabe. */
+class Aktionen(private val ctx: Context) {
+    private val zone get() = ZoneId.systemDefault()
+
+    fun plane(b: Befehl): Plan {
+        val z = Zugriffe.fuer(b.aktion) ?: throw Hinweis("Das kann ich nicht.")
+        if (z.systemrechte.any { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED })
+            throw Hinweis("Android erlaubt mir ${z.name} noch nicht. Öffne die App und tippe den Zugriff noch einmal an.")
+        val jetzt = LocalDateTime.now()
+        return when (b.aktion) {
+            "timer" -> {
+                val s = Zeit.dauer(b.zeit) ?: throw Hinweis("Wie lange der Timer laufen soll, habe ich nicht verstanden.")
+                val name = b.text.takeIf { it.isNotEmpty() }?.let { " für $it" }.orEmpty()
+                Plan(z, "Timer über ${Zeit.sagDauer(s)}$name stellen") {
+                    starte(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, s).putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                        .apply { if (b.text.isNotEmpty()) putExtra(AlarmClock.EXTRA_MESSAGE, b.text) }, "Timer über ${Zeit.sagDauer(s)}$name läuft.", "eine Uhr-App")
+                }
+            }
+            "wecker" -> {
+                val p = Zeit.zeitpunkt(b.zeit, jetzt); val uhr = p?.uhr ?: throw Hinweis("Die Uhrzeit für den Wecker habe ich nicht verstanden.")
+                // Android-Wecker kennen kein Datum, sie klingeln beim nächsten Mal dieser Uhrzeit.
+                val tag = if (uhr > jetzt.toLocalTime()) jetzt.toLocalDate() else jetzt.toLocalDate().plusDays(1)
+                if (p.tagGenannt && p.tag != tag) throw Hinweis("Wecker gehen nur für die nächsten 24 Stunden. Für später kann ich einen Termin eintragen.")
+                val wann = "${Zeit.sag(tag, jetzt.toLocalDate())} um ${Zeit.sag(uhr)}"
+                Plan(z, "Wecker für $wann stellen") {
+                    starte(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, uhr.hour).putExtra(AlarmClock.EXTRA_MINUTES, uhr.minute)
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, true), "Wecker für $wann ist gestellt.", "eine Uhr-App")
+                }
+            }
+            "termin_neu" -> termin(z, b, jetzt)
+            "termine_lesen" -> {
+                val heute = jetzt.toLocalDate()
+                val tag = Zeit.nurTag(b.zeit, heute) ?: heute
+                val s = Zeit.sag(tag, heute)
+                Plan(z, "Deine Termine für $s vorlesen") { termine(tag, s) }
+            }
+            "app_oeffnen" -> {
+                val (name, start) = findeApp(b.text) ?: throw Hinweis("Eine App namens ${b.text} finde ich nicht.")
+                Plan(z, "$name öffnen") { starte(start, "$name ist offen.", name) }
+            }
+            "lampe" -> { val an = b.wert != "aus"; Plan(z, "Taschenlampe ${if (an) "an" else "aus"}schalten") { lampe(an) } }
+            "lautstaerke" -> laut(z, b.wert)
+            "musik" -> {
+                val (taste, was, danach) = when (b.wert) {
+                    "pause" -> Triple(KeyEvent.KEYCODE_MEDIA_PAUSE, "Musik anhalten", "Pause.")
+                    "weiter" -> Triple(KeyEvent.KEYCODE_MEDIA_NEXT, "Nächstes Lied spielen", "Nächstes Lied.")
+                    "zurück" -> Triple(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Voriges Lied spielen", "Voriges Lied.")
+                    else -> Triple(KeyEvent.KEYCODE_MEDIA_PLAY, "Musik starten", "Musik startet.")
+                }
+                Plan(z, was) {
+                    val am = ctx.getSystemService(AudioManager::class.java)
+                    for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) am.dispatchMediaKeyEvent(KeyEvent(a, taste))
+                    danach
+                }
+            }
+            "navigation" -> {
+                val ziel = if (b.text.lowercase() in setOf("hause", "nach hause")) "Zuhause" else b.text
+                if (ziel.isBlank()) throw Hinweis("Das Ziel habe ich nicht verstanden.")
+                Plan(z, "Route zu $ziel starten") {
+                    val q = Uri.encode(ziel); val maps = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q"))
+                    val i = if (maps.resolveActivity(ctx.packageManager) != null) maps else Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q"))
+                    starte(i, "Route zu $ziel.", "eine Karten-App")
+                }
+            }
+            else -> throw Hinweis("Das kann ich nicht.")
+        }
+    }
+
+    fun planeSchritt(s: Schritt): Plan {
+        val t = s.inhalt.trim()
+        return when (s.art) {
+            Schritt.Art.LINK -> {
+                val u = Uri.parse(t)
+                if (u.scheme == null || u.scheme in setOf("file", "content", "intent", "javascript")) throw Hinweis("Der Link in deinem Befehl ist ungültig.")
+                Plan(Zugriffe.LINKS, "${u.host ?: u.scheme} öffnen") { starte(Intent(Intent.ACTION_VIEW, u), "Ist offen.", "eine passende App") }
+            }
+            Schritt.Art.WEB -> {
+                val u = runCatching { URL(t) }.getOrNull()?.takeIf { it.protocol in setOf("http", "https") } ?: throw Hinweis("Die Web-Adresse in deinem Befehl ist ungültig.")
+                Plan(Zugriffe.WEB, "${u.host} aufrufen") {
+                    try {
+                        val c = (u.openConnection() as HttpURLConnection).apply { connectTimeout = 8000; readTimeout = 8000 }
+                        val r = c.responseCode; c.disconnect()
+                        if (r in 200..399) "Erledigt." else "${u.host} meldet Fehler $r."
+                    } catch (_: java.io.IOException) { "${u.host} ist nicht erreichbar." }
+                }
+            }
+            else -> throw IllegalArgumentException()
+        }
+    }
+
+    /**
+     * Android lässt Apps aus dem Hintergrund nichts öffnen, außer mit "Über anderen Apps anzeigen".
+     * Fehlt das Recht, kommt eine Benachrichtigung zum Antippen statt einer falschen Erfolgsmeldung.
+     */
+    private fun starte(i: Intent, gut: String, wer: String): String {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (i.resolveActivity(ctx.packageManager) == null) return "Dafür fehlt $wer auf dem Handy."
+        if (MainActivity.sichtbar || Settings.canDrawOverlays(ctx)) {
+            return try { ctx.startActivity(i); gut } catch (_: Exception) { "Android hat das nicht zugelassen." }
+        }
+        val pi = PendingIntent.getActivity(ctx, gut.hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        ctx.getSystemService(NotificationManager::class.java).notify(3, Notification.Builder(ctx, Assistent.KANAL_FRAGE)
+            .setSmallIcon(R.drawable.ic_mic).setContentTitle("Zum Ausführen antippen").setContentText(gut).setContentIntent(pi).setAutoCancel(true).build())
+        return "Tippe zum Ausführen auf die Benachrichtigung."
+    }
+
+    // ---------- Kalender ----------
+
+    private fun termin(z: Zugriff, b: Befehl, jetzt: LocalDateTime): Plan {
+        val p = Zeit.zeitpunkt(b.zeit, jetzt) ?: throw Hinweis("Wann der Termin ist, habe ich nicht verstanden.")
+        val titel = b.text.replaceFirstChar { it.uppercase() }.ifBlank { throw Hinweis("Wie der Termin heißt, habe ich nicht verstanden.") }
+        val (id, kalender) = schreibbar() ?: throw Hinweis("Auf dem Handy ist kein Kalender eingerichtet.")
+        val wann = Zeit.sag(p.tag, jetzt.toLocalDate()) + (p.uhr?.let { " um ${Zeit.sag(it)}" } ?: ", ganztägig")
+        return Plan(z, "Termin $titel, $wann, eintragen") {
+            val w = ContentValues().apply {
+                put(CalendarContract.Events.CALENDAR_ID, id); put(CalendarContract.Events.TITLE, titel)
+                val uhr = p.uhr
+                if (uhr == null) {
+                    // Ganztägige Termine verlangt Android in UTC.
+                    put(CalendarContract.Events.ALL_DAY, 1); put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
+                    put(CalendarContract.Events.DTSTART, p.tag.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+                    put(CalendarContract.Events.DTEND, p.tag.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+                } else {
+                    val s = p.tag.atTime(uhr).atZone(zone).toInstant().toEpochMilli()
+                    put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
+                    put(CalendarContract.Events.DTSTART, s); put(CalendarContract.Events.DTEND, s + 3_600_000)
+                }
+            }
+            if (ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, w) == null) "Der Kalender hat den Termin nicht angenommen."
+            else "$titel ist eingetragen, $wann, im Kalender $kalender."
+        }
+    }
+
+    private fun schreibbar(): Pair<Long, String>? = ctx.contentResolver.query(CalendarContract.Calendars.CONTENT_URI,
+        arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME),
+        "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${CalendarContract.Calendars.VISIBLE} = 1", null,
+        "${CalendarContract.Calendars.IS_PRIMARY} DESC, ${CalendarContract.Calendars._ID}")?.use { if (it.moveToFirst()) it.getLong(0) to (it.getString(1) ?: "") else null }
+
+    private fun termine(tag: java.time.LocalDate, sagTag: String): String {
+        val von = tag.atStartOfDay(zone).toInstant().toEpochMilli(); val bis = tag.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().let { ContentUris.appendId(it, von); ContentUris.appendId(it, bis - 1) }.build()
+        val l = mutableListOf<String>()
+        ctx.contentResolver.query(uri, arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY),
+            "${CalendarContract.Instances.VISIBLE} = 1", null, "${CalendarContract.Instances.ALL_DAY} DESC, ${CalendarContract.Instances.BEGIN}")?.use { c ->
+            while (c.moveToNext()) {
+                val titel = c.getString(0)?.ifBlank { null } ?: "Ohne Titel"; val i = java.time.Instant.ofEpochMilli(c.getLong(1))
+                if (c.getInt(2) == 1) { if (i.atZone(ZoneOffset.UTC).toLocalDate() <= tag) l += "ganztägig $titel" }
+                else { val s = i.atZone(zone); l += if (s.toLocalDate() < tag) "weiterhin $titel" else "um ${Zeit.sag(s.toLocalTime())} $titel" }
+            }
+        }
+        val anfang = sagTag.replaceFirstChar { it.uppercase() }
+        return when (l.size) { 0 -> "$anfang steht nichts im Kalender."; 1 -> "$anfang: ${l[0]}."; else -> "$anfang sind es ${l.size} Termine: ${l.take(8).joinToString(", ")}." }
+    }
+
+    // ---------- Apps ----------
+
+    private fun findeApp(gesagt: String): Pair<String, Intent>? {
+        fun k(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val g = k(gesagt); if (g.isEmpty()) return null
+        if (g == "einstellungen") return "Einstellungen" to Intent(Settings.ACTION_SETTINGS)
+        val pm = ctx.packageManager
+        val alle = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.loadLabel(pm).toString() to it.activityInfo }
+        val a = alle.find { k(it.first) == g }
+            ?: alle.filter { k(it.first).let { n -> n.length >= 3 && (n.startsWith(g) || g.startsWith(n)) } }.minByOrNull { kotlin.math.abs(k(it.first).length - g.length) }
+            ?: alle.filter { g.length >= 4 && g in k(it.first) }.minByOrNull { it.first.length }
+            ?: alle.filter { g.length >= 5 }.minByOrNull { Weckwort.abstand(k(it.first), g) }?.takeIf { Weckwort.abstand(k(it.first), g) <= g.length / 4 }
+        if (a != null) return a.first to Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(ComponentName(a.second.packageName, a.second.name)).addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        // Namen, die auf jedem Handy anders heißen
+        return when (g) {
+            "kamera" -> "Kamera" to Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+            "browser", "internet" -> "Browser" to Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)
+            "taschenrechner", "rechner" -> "Rechner" to Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR)
+            "kalender" -> "Kalender" to Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
+            "galerie", "fotos" -> "Fotos" to Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_GALLERY)
+            else -> null
+        }
+    }
+
+    // ---------- Gerät ----------
+
+    private fun lampe(an: Boolean): String {
+        val cm = ctx.getSystemService(CameraManager::class.java)
+        val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: return "Dieses Handy hat keine Taschenlampe."
+        return try { cm.setTorchMode(id, an); if (an) "Licht ist an." else "Licht ist aus." } catch (_: Exception) { "Die Lampe wird gerade von einer anderen App benutzt." }
+    }
+
+    private fun laut(z: Zugriff, wert: String): Plan {
+        val am = ctx.getSystemService(AudioManager::class.java); val s = AudioManager.STREAM_MUSIC
+        val max = am.getStreamMaxVolume(s); val ist = am.getStreamVolume(s); val stufe = maxOf(1, max / 8)
+        val (ziel, was) = when (wert) {
+            "lauter" -> minOf(max, ist + stufe) to "Lauter stellen"
+            "leiser" -> maxOf(0, ist - stufe) to "Leiser stellen"
+            "stumm" -> 0 to "Ton ausschalten"
+            else -> wert.toIntOrNull()?.takeIf { it in 0..100 }?.let { Math.round(max * it / 100f) to "Lautstärke auf $it Prozent stellen" }
+                ?: throw Hinweis("Welche Lautstärke du willst, habe ich nicht verstanden.")
+        }
+        return Plan(z, was) { am.setStreamVolume(s, ziel, AudioManager.FLAG_SHOW_UI); "Lautstärke ${ziel * 100 / max} Prozent." }
+    }
+
+    // ---------- Selbst programmierte Apps ----------
+
+    /** Findet Empfänger für [AKTION]. Aufbau siehe docs/EIGENE_APPS.md. */
+    fun eigeneApps(): List<EigeneApp> {
+        val pm = ctx.packageManager
+        return pm.queryBroadcastReceivers(Intent(AKTION), PackageManager.GET_META_DATA).mapNotNull { r ->
+            val a = r.activityInfo; val id = a.metaData?.getInt(AKTION) ?: 0
+            // Nur Empfänger, die sich selbst schützen. Sonst könnte jede App die Befehle auslösen.
+            if (id == 0 || a.permission != RECHT) return@mapNotNull null
+            val b = runCatching { pm.getResourcesForApplication(a.applicationInfo).getStringArray(id) }.getOrNull()?.mapNotNull(EigenerBefehl::lese).orEmpty()
+            if (b.isEmpty()) null else EigeneApp(a.packageName, a.name, a.applicationInfo.loadLabel(pm).toString(), signatur(a.packageName), b)
+        }.sortedBy { it.name }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signatur(paket: String): String {
+        val pm = ctx.packageManager
+        val s = if (Build.VERSION.SDK_INT >= 28) pm.getPackageInfo(paket, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.apkContentsSigners
+        else pm.getPackageInfo(paket, PackageManager.GET_SIGNATURES).signatures
+        return MessageDigest.getInstance("SHA-256").digest(s!!.first().toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+    }
+
+    fun planeEigene(app: EigeneApp, b: EigenerBefehl, text: String) = Plan(app.zugriff,
+        "In ${app.name}: ${b.beschreibung.ifEmpty { b.name }}" + if (text.isNotEmpty()) ", $text," else "") {
+        val f = CompletableFuture<String>()
+        val i = Intent(AKTION).setComponent(ComponentName(app.paket, app.klasse)).addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES or Intent.FLAG_RECEIVER_FOREGROUND)
+            .putExtra("befehl", b.name).putExtra("text", text)
+        ctx.sendOrderedBroadcast(i, null, object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, x: Intent?) { f.complete(resultData?.take(500) ?: "Erledigt.") }
+        }, Handler(Looper.getMainLooper()), 0, null, null as Bundle?)
+        try { f.get(12, TimeUnit.SECONDS) } catch (_: TimeoutException) { "${app.name} antwortet nicht." }
+    }
+
+    companion object {
+        const val AKTION = "de.simpleagent.BEFEHL"
+        const val RECHT = "de.simpleagent.STEUERN"
+    }
+}

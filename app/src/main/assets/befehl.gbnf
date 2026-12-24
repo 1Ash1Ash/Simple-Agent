@@ -1,0 +1,16 @@
+root ::= "{\"aktion\":\"" (timer | wecker | neu | lesen | app | lampe | laut | musik | navi | hilfe) "\"}"
+timer ::= "timer" zeit text "\",\"wert\":\""
+wecker ::= "wecker" zeit leer
+neu ::= "termin_neu" zeit text "\",\"wert\":\""
+lesen ::= "termine_lesen" zeit leer
+app ::= "app_oeffnen\",\"zeit\":\"\",\"text\":\"" wort "\",\"wert\":\""
+navi ::= "navigation\",\"zeit\":\"\",\"text\":\"" wort "\",\"wert\":\""
+lampe ::= "lampe" ohne ("an" | "aus")
+laut ::= "lautstaerke" ohne ("lauter" | "leiser" | "stumm" | [0-9] [0-9]? [0-9]?)
+musik ::= "musik" ohne ("start" | "pause" | "weiter" | "zurück")
+hilfe ::= "hilfe" ohne
+zeit ::= "\",\"zeit\":\"" wort "\""
+text ::= ",\"text\":\"" [^"\\\x00-\x1F]{0,80}
+leer ::= ",\"text\":\"\",\"wert\":\""
+ohne ::= "\",\"zeit\":\"\",\"text\":\"\",\"wert\":\""
+wort ::= [^"\\\x00-\x1F]{1,80}
