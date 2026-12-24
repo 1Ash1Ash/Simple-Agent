@@ -53,7 +53,7 @@ android {
         jniLibs { useLegacyPackaging = true; excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so") }
         resources { excludes += listOf("META-INF/{AL2.0,LGPL2.1,DEPENDENCIES,LICENSE*,NOTICE*,INDEX.LIST}", "META-INF/*.kotlin_module") }
     }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions { unitTests { isReturnDefaultValues = true; isIncludeAndroidResources = true } }
     lint { abortOnError = true; checkReleaseBuilds = false }
 }
 
@@ -66,6 +66,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("com.anthropic:anthropic-java:3.27.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation(platform("androidx.compose:compose-bom:2025.10.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.json:json:20250517")
 }

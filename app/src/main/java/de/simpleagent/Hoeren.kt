@@ -48,7 +48,8 @@ class Satz(private val r: OnlineRecognizer) : AutoCloseable {
     fun ende(): String {
         s.acceptWaveform(FloatArray(Hoeren.RATE * 6 / 10), Hoeren.RATE)
         while (r.isReady(s)) r.decode(s)
-        val t = r.getResult(s).text.trim()
+        // Bei Geräuschen liefert das Modell einzelne Satzzeichen; sie sind kein Satz und kein Befehl.
+        val t = r.getResult(s).text.trimStart { !it.isLetterOrDigit() }.trimEnd()
         r.reset(s); bisher = ""
         return t
     }
