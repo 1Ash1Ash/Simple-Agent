@@ -18,6 +18,13 @@ object Updater {
     private const val QUELLE = "https://api.github.com/repos/1Ash1Ash/Simple-Agent/releases/latest"
     class Neu(val nummer: Int, val name: String, val apk: String, val groesse: Long, val summe: String?)
 
+    /** Höchstens einmal am Tag und nur, wenn es eingeschaltet ist. Lädt nichts herunter. */
+    fun taeglich() {
+        val e = Assistent.e; val jetzt = System.currentTimeMillis()
+        if (!e.updatesSuchen || Laden.neu != null || jetzt - e.letzteSuche in 0..20 * 3_600_000L) return
+        kotlin.concurrent.thread { try { Laden.neu = suche(); e.letzteSuche = jetzt } catch (_: Exception) {} }
+    }
+
     /** Null: schon aktuell. */
     fun suche(): Neu? {
         val c = (URL(QUELLE).openConnection() as HttpURLConnection).apply {

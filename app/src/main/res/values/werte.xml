@@ -3,11 +3,18 @@
     <string name="app_name">Simple-Agent</string>
     <string name="stimme">Simple-Agent Stimme (Deutsch, offline)</string>
     <string name="diktat">Simple-Agent Diktat (Deutsch, offline)</string>
+    <string name="sprechen">Sprechen</string>
     <string name="recht_steuern">Eigene Apps per Simple-Agent steuern</string>
-    <color name="nacht">#07070D</color>
+    <color name="nacht">#07080A</color>
     <style name="Neon" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/nacht</item>
         <item name="android:colorBackground">@color/nacht</item>
+    </style>
+    <style name="Neon.Durchsichtig">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.6</item>
     </style>
     <style name="Neon.Fenster" parent="android:Theme.Material.Dialog.NoActionBar" />
 </resources>

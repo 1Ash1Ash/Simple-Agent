@@ -10,7 +10,25 @@ Jeder Zugriff wird einzeln freigegeben.
 3. **System**: „Über anderen Apps anzeigen“ erlauben, sonst kann er aus dem Hintergrund nichts öffnen.
 4. **Start**: Zuhören einschalten und „Computer, Timer auf zehn Minuten“ sagen.
 
-Neue Versionen installiert die App selbst: **System → Nach Updates suchen**.
+Neue Versionen installiert die App selbst: **System → Nach Updates suchen**. Einmal am Tag sieht sie beim Öffnen auch von allein nach (abschaltbar).
+
+## Was er kann
+
+| | Beispiele |
+|---|---|
+| Ohne Freigabe, ohne Internet | „Wie spät ist es?“, „Wie viele Tage bis Weihnachten?“, „Wie voll ist mein Akku?“, „Was ist 20 Prozent von 80?“ |
+| Wecker und Timer | „Timer auf zehn Minuten“, „Weck mich morgen um halb sieben“, „Timer stoppen“, „Zeig meine Wecker“ |
+| Kalender | „Was steht morgen an?“, „Trag Freitag um 15 Uhr Zahnarzt ein“ |
+| Apps und Gerät | „Öffne Spotify“, „Öffne WLAN“, „Taschenlampe an“, „Lauter“, „Nächstes Lied“, „Navigiere nach Köln“ |
+| Wetter (Internet) | „Regnet es morgen?“, „Wetter in Hamburg am Samstag“ |
+
+Mehreres in einem Satz geht auch: „Mach das Licht an und öffne Spotify“. Fehlt etwas, fragt er nach („Wie lange soll der Timer laufen?“).
+
+## Rufen
+
+- Weckwort „Computer“, wenn das Zuhören an ist
+- **Einmal sprechen** in der App, die Kachel in den Schnelleinstellungen oder langer Druck auf das App-Symbol
+- Als „Digitaler Assistent“ des Handys (**System → Assistent wählen**) mit der Assistenten-Geste
 
 ## Wie ein Satz verarbeitet wird
 
@@ -29,7 +47,8 @@ Was auch immer ein Modell vorschlägt, die Freigabe prüft an einer einzigen Ste
 
 ## Weckwort
 
-Entweder ein Wort eintippen oder unter **KI → Weckwort** ein eigenes [openWakeWord](https://github.com/dscripka/openWakeWord)-Modell (`.onnx`) auswählen.
+Voreingestellt ist „Computer“. Dafür, und für ein einzelnes „Ja“ oder „Nein“, ist ein kleines selbst trainiertes Modell eingebaut
+(`tools/weckwort_training`). Du kannst ein anderes Wort eintippen oder unter **KI → Weckwort** ein eigenes [openWakeWord](https://github.com/dscripka/openWakeWord)-Modell (`.onnx`) auswählen.
 
 ## Stimme und Diktat für andere Apps
 
@@ -43,11 +62,12 @@ Siehe [docs/EIGENE_APPS.md](docs/EIGENE_APPS.md).
 ## Was das Handy verlässt
 
 Nichts, außer du willst es: der erkannte Satz bei „Cloud-KI“, deine eingetragenen Web-Aufrufe,
-und Downloads für Modell und Updates. Ton wird nie gespeichert oder verschickt.
+der Ortsname bei einer Wetterfrage (OpenStreetMap, danach die Koordinaten an Bright Sky), und Downloads für Modell und Updates.
+Die tägliche Suche nach Updates fragt GitHub. Ton wird nie gespeichert oder verschickt.
 
 ## Grenzen
 
-- Nach einem Neustart des Handys muss man das Zuhören einmal von Hand einschalten. Android verbietet den Mikrofon-Start im Hintergrund.
+- Nach einem Neustart des Handys muss man das Zuhören einmal von Hand einschalten. Android verbietet den Mikrofon-Start im Hintergrund. War es vorher an, erinnert dich eine Benachrichtigung.
 - Dauerndes Zuhören kostet Akku.
 - Jeder in Hörweite kann den Assistenten benutzen, auch „Ja“ sagen. Heikles besser auf „Fragen“ oder „Aus“ lassen.
 
@@ -64,6 +84,7 @@ Auf GitHub baut jeder Push auf den Hauptzweig ein Release. Dafür braucht das Re
 ## Fremde Bestandteile
 
 llama.cpp (MIT), sherpa-onnx (Apache 2.0), ONNX Runtime (MIT), espeak-ng (GPL 3), openWakeWord-Grundmodelle (Apache 2.0),
-Stimme Thorsten (CC0), Silero VAD (MIT), Qwen3.5 (Apache 2.0),
+Stimme Thorsten (CC0), Schriften Rajdhani und Share Tech Mono (SIL OFL 1.1), Silero VAD (MIT), Qwen3.5 (Apache 2.0),
 Spracherkennung Kroko-ASR ([eigene Lizenz](https://huggingface.co/Banafo/Kroko-ASR)).
+Wetter: Deutscher Wetterdienst über Bright Sky. Ortssuche: © OpenStreetMap-Mitwirkende (ODbL).
 Wegen espeak-ng gilt für die fertige APK die GPL 3.

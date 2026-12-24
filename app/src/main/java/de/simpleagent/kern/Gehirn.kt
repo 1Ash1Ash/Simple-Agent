@@ -6,6 +6,12 @@ class Plan(val zugriff: Zugriff, val frage: String, val tu: () -> String)
 /** Fehler, der dem Nutzer so vorgelesen wird. */
 class Hinweis(text: String) : Exception(text) { val text get() = message!! }
 
+/** Offene Rückfrage nach einer fehlenden Angabe. [bau] liefert null, wenn die Antwort keine war. */
+class Nachfrage(val frage: String, val bau: (String) -> Befehl?)
+
+/** [offen] gesetzt: Der nächste Satz ist wahrscheinlich die Antwort darauf. */
+class Antwort(val text: String, val offen: Nachfrage? = null)
+
 interface Umgebung {
     fun stufe(z: Zugriff): Stufe
     /** Blockiert bis zur Antwort. Keine Antwort zählt als Nein. */
@@ -14,6 +20,8 @@ interface Umgebung {
     fun plane(b: Befehl): Plan
     fun eigeneApps(): List<EigeneApp>
     fun planeEigene(app: EigeneApp, b: EigenerBefehl, text: String): Plan
+    /** Antwort ohne Freigabe, weil sie nichts verändert und nichts verschickt (Uhrzeit, Rechnen ...). */
+    fun sofort(satz: String): String?
     fun eigeneBefehle(): List<EigenerSatz>
     fun planeSchritt(s: Schritt): Plan
     /** Winziger eingebauter Erkenner. Null heißt: unsicher, weitergeben. */
@@ -34,7 +42,16 @@ interface Helfer {
  */
 class Gehirn(private val u: Umgebung) {
 
-    fun verarbeite(satz: String): String = try { denke(satz) } catch (h: Hinweis) { h.text }
+    fun verarbeite(satz: String): String = antworte(satz).text
+
+    fun antworte(satz: String, offen: Nachfrage? = null): Antwort = try {
+        val b = offen?.bau?.invoke(satz)
+        if (b != null) Antwort(befehl(b))
+        else if (offen != null && jaNein(satz) == false) Antwort("Okay, ich lasse es.")
+        else (if (eigener(satz)) null else Regeln.nachfrage(satz))?.let { Antwort(it.frage, it) } ?: Antwort(denke(satz))
+    } catch (h: Hinweis) { Antwort(h.text) }
+
+    private fun eigener(satz: String) = u.eigeneBefehle().any { it.passt(satz) != null } || u.eigeneApps().any { a -> a.befehle.any { it.passt(satz) != null } }
 
     private fun denke(satz: String): String {
         for (e in u.eigeneBefehle()) e.passt(satz)?.let { frei ->
@@ -59,7 +76,10 @@ class Gehirn(private val u: Umgebung) {
         val apps = u.eigeneApps()
         for (a in apps) for (b in a.befehle) b.passt(satz)?.let { return ausfuehren(u.planeEigene(a, b, it), u.stufe(a.zugriff)) }
 
-        (Regeln.finde(satz) ?: u.erkenne(satz))?.let { return befehl(it) }
+        u.sofort(satz)?.let { return it }
+        Regeln.finde(satz)?.let { return befehl(it) }
+        mehrere(satz)?.let { l -> return l.joinToString(" ") { try { it() } catch (h: Hinweis) { h.text } } }
+        u.erkenne(satz)?.let { return befehl(it) }
 
         val helfer = u.helfer()
             ?: return "Das kenne ich nicht. Für schwierigere Sachen kannst du in der App ein stärkeres Modell einschalten."
@@ -84,6 +104,18 @@ class Gehirn(private val u: Umgebung) {
             .ifEmpty { "Dazu habe ich leider keine Antwort." }
     }
 
+    /** "Mach das Licht an und öffne Spotify". Nur wenn jeder Teil für sich sicher ein Befehl ist, sonst null. */
+    private fun mehrere(satz: String): List<() -> String>? {
+        val teile = Regeln.glatt(satz).split(Regex("\\s+(?:und danach|und dann|und|danach|dann)\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+        if (teile.size !in 2..MAX_SCHRITTE) return null
+        return teile.map { t ->
+            // "Eine Stunde und zehn Minuten" sind keine zwei Befehle.
+            if (Zeit.dauer(t, streng = true) != null || t.split(" ").size == 1 && t !in EINWORT) return null
+            val b = Regeln.finde(t) ?: u.erkenne(t)
+            if (b != null) ({ befehl(b) }) else u.sofort(t)?.let { a -> { a } } ?: return null
+        }
+    }
+
     private fun befehl(b: Befehl): String {
         val z = Zugriffe.fuer(b.aktion) ?: throw Hinweis("Das kann ich nicht.")
         // Vor dem Planen prüfen: Ist der Zugriff aus, wird auch nichts nachgeschlagen.
@@ -102,6 +134,7 @@ class Gehirn(private val u: Umgebung) {
 
     companion object {
         const val MAX_SCHRITTE = 5
+        private val EINWORT = setOf("lauter", "leiser", "stumm", "musik")
         fun kennung(a: EigeneApp, b: EigenerBefehl) = "${a.paket}/${b.name}"
 
         private val ja = setOf("ja", "jo", "jep", "klar", "gerne", "genau", "ok", "okay", "mach", "bestätigen", "jawohl")

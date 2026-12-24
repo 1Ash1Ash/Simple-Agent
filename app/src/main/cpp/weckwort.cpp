@@ -86,20 +86,25 @@ struct Netz {
 constexpr int BLOCK = 1280, VOR = 480, MEL = 76, BAENDER = 32, FENSTER = 16, MERKMALE = 96;
 
 struct Wecker {
-    Netz mel, merk, wort;
+    Netz mel, merk;
+    std::vector<std::unique_ptr<Netz>> worte;
     std::vector<float> vor, m, e;
     int anlauf = 0;
 
-    Wecker(const std::string &a, const std::string &b, const std::string &c) : mel(a), merk(b), wort(c) {
+    // Das erste Wort-Netz ist das eingebaute mit drei Ausgängen (Computer, Ja, Nein), danach kommt höchstens eine eigene Datei.
+    Wecker(const std::string &a, const std::string &b, const std::vector<std::string> &c) : mel(a), merk(b) {
         neu();
-        // Prüft gleich beim Laden, ob die Datei das erwartete Format hat.
-        std::vector<float> leer(FENSTER * MERKMALE);
-        if (wort.lauf(leer, {1, FENSTER, MERKMALE}).size() != 1) throw std::runtime_error("Kein openWakeWord-Modell");
+        for (size_t i = 0; i < c.size(); i++) {
+            worte.push_back(std::make_unique<Netz>(c[i]));
+            // Prüft gleich beim Laden, ob die Datei das erwartete Format hat.
+            std::vector<float> leer(FENSTER * MERKMALE);
+            if (worte.back()->lauf(leer, {1, FENSTER, MERKMALE}).size() != (i == 0 ? 3 : 1)) throw std::runtime_error("Kein openWakeWord-Modell");
+        }
     }
     void neu() {
         vor.assign(VOR, 0); m.assign(MEL * BAENDER, 1); e.assign(FENSTER * MERKMALE, 0); anlauf = 0;
     }
-    float hoere(const float *a) {
+    std::vector<float> hoere(const float *a) {
         std::vector<float> x(vor);
         for (int i = 0; i < BLOCK; i++) x.push_back(a[i] * 32767.f);
         vor.assign(x.end() - VOR, x.end());
@@ -111,8 +116,10 @@ struct Wecker {
         e.insert(e.end(), z.begin(), z.end());
         e.erase(e.begin(), e.end() - FENSTER * MERKMALE);
         // Die ersten Blöcke bestehen noch aus Füllwerten.
-        if (++anlauf < 6) return 0;
-        return wort.lauf(e, {1, FENSTER, MERKMALE})[0];
+        std::vector<float> w;
+        if (++anlauf < 6) { w.assign(worte.size() + 2, 0); return w; }
+        for (auto &n : worte) { auto r = n->lauf(e, {1, FENSTER, MERKMALE}); w.insert(w.end(), r.begin(), r.end()); }
+        return w;
     }
 };
 
@@ -128,20 +135,26 @@ void wirf(JNIEnv *j, const char *m) { j->ThrowNew(j->FindClass("java/lang/Illega
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_de_simpleagent_WeckwortModell_lade(JNIEnv *j, jclass, jstring a, jstring b, jstring c) {
+Java_de_simpleagent_WeckwortModell_lade(JNIEnv *j, jclass, jstring a, jstring b, jobjectArray c) {
     try {
         start();
-        return reinterpret_cast<jlong>(new Wecker(text(j, a), text(j, b), text(j, c)));
+        std::vector<std::string> w;
+        for (jsize i = 0; i < j->GetArrayLength(c); i++) w.push_back(text(j, (jstring) j->GetObjectArrayElement(c, i)));
+        return reinterpret_cast<jlong>(new Wecker(text(j, a), text(j, b), w));
     } catch (const std::exception &f) { wirf(j, f.what()); return 0; }
 }
 
-extern "C" JNIEXPORT jfloat JNICALL
+extern "C" JNIEXPORT jfloatArray JNICALL
 Java_de_simpleagent_WeckwortModell_hoere(JNIEnv *j, jclass, jlong p, jfloatArray a) {
-    if (j->GetArrayLength(a) != BLOCK) { wirf(j, "Falsche Blockgröße"); return 0; }
+    if (j->GetArrayLength(a) != BLOCK) { wirf(j, "Falsche Blockgröße"); return nullptr; }
     std::vector<float> x(BLOCK);
     j->GetFloatArrayRegion(a, 0, BLOCK, x.data());
-    try { return reinterpret_cast<Wecker *>(p)->hoere(x.data()); }
-    catch (const std::exception &f) { wirf(j, f.what()); return 0; }
+    try {
+        auto w = reinterpret_cast<Wecker *>(p)->hoere(x.data());
+        jfloatArray r = j->NewFloatArray((jsize) w.size());
+        if (r) j->SetFloatArrayRegion(r, 0, (jsize) w.size(), w.data());
+        return r;
+    } catch (const std::exception &f) { wirf(j, f.what()); return nullptr; }
 }
 
 extern "C" JNIEXPORT void JNICALL

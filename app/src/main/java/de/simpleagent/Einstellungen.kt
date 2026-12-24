@@ -32,6 +32,23 @@ class Einstellungen(ctx: Context) {
         get() = p.getString("weckwort_datei", null)
         set(v) = p.edit { putString("weckwort_datei", v) }
 
+    var wetterort: String
+        get() = p.getString("wetterort", null).orEmpty()
+        set(v) = p.edit { putString("wetterort", v.trim()) }
+
+    /** Einmal am Tag beim Öffnen der App nach einer neuen Version sehen. */
+    var updatesSuchen: Boolean
+        get() = p.getBoolean("updates_suchen", true)
+        set(v) = p.edit { putBoolean("updates_suchen", v) }
+    var letzteSuche: Long
+        get() = p.getLong("letzte_suche", 0)
+        set(v) = p.edit { putLong("letzte_suche", v) }
+
+    /** Lief das Zuhören zuletzt? Dann erinnert die App nach einem Neustart daran. */
+    var sollHoeren: Boolean
+        get() = p.getBoolean("soll_hoeren", false)
+        set(v) = p.edit { putBoolean("soll_hoeren", v) }
+
     var helfer: HelferArt
         get() = HelferArt.entries.find { it.name == p.getString("helfer", null) } ?: HelferArt.KEINER
         set(v) = p.edit { putString("helfer", v.name) }

@@ -10,6 +10,7 @@ lampe: Taschenlampe. wert = an oder aus
 lautstaerke: wert = lauter, leiser, stumm oder Prozentzahl
 musik: wert = start, pause, weiter (nächstes Lied) oder zurück (voriges Lied)
 navigation: Weg zu einem Ort. text = Ziel
+wetter: Wetterfrage. zeit = Tag, text = Ort falls genannt
 hilfe: alles andere, zum Beispiel Wissensfragen, Nachrichten, Anrufe, Texte schreiben oder mehrere Befehle auf einmal
 
 Schreibe zeit und text wörtlich aus dem Befehl ab. Rechne nicht um. Nicht Genanntes bleibt leer.

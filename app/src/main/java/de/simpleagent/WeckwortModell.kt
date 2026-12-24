@@ -3,26 +3,33 @@ package de.simpleagent
 import android.content.Context
 import java.io.File
 
-/** Weckwort aus einer eigenen Datei (openWakeWord, .onnx). Der native Teil steht in weckwort.cpp. */
-class WeckwortModell(ctx: Context, datei: File) : AutoCloseable {
+/**
+ * Hört auf einzelne Wörter, ohne dass die große Spracherkennung läuft. Eingebaut sind „Computer“, „Ja“ und „Nein“
+ * (Training: tools/weckwort_training), dazu kommt auf Wunsch eine eigene Datei im openWakeWord-Format.
+ * Der native Teil steht in weckwort.cpp.
+ */
+class WeckwortModell(ctx: Context, eigene: File?) : AutoCloseable {
+    /** Wie sicher jedes Wort gerade gefallen ist, 0 bis 1. */
+    class Werte(val computer: Float, val ja: Float, val nein: Float, val eigenes: Float)
+
     private var p: Long
     private val block = FloatArray(BLOCK)
     private var voll = 0
 
     init {
         System.loadLibrary("onnxruntime"); System.loadLibrary("nativ")
-        p = lade(Dateien.auspacken(ctx, "modelle/mel.onnx").path, Dateien.auspacken(ctx, "modelle/merkmale.onnx").path, datei.path)
+        p = lade(Dateien.auspacken(ctx, "modelle/mel.onnx").path, Dateien.auspacken(ctx, "modelle/merkmale.onnx").path,
+            listOfNotNull(Dateien.auspacken(ctx, "worte.onnx").path, eigene?.path).toTypedArray())
     }
 
-    /** Wahr, sobald das Weckwort fiel. */
-    fun hoere(a: FloatArray): Boolean {
-        var treffer = false
+    /** Alle 80 ms ein Ergebnis, dazwischen null. */
+    fun hoere(a: FloatArray): Werte? {
+        var w: Werte? = null
         for (x in a) {
             block[voll++] = x
-            if (voll == BLOCK) { voll = 0; if (hoere(p, block) >= SCHWELLE) treffer = true }
+            if (voll == BLOCK) { voll = 0; w = hoere(p, block).let { Werte(it[0], it[1], it[2], it.getOrElse(3) { 0f }) } }
         }
-        if (treffer) vergiss()
-        return treffer
+        return w
     }
 
     fun vergiss() { voll = 0; neu(p) }
@@ -30,9 +37,8 @@ class WeckwortModell(ctx: Context, datei: File) : AutoCloseable {
 
     companion object {
         private const val BLOCK = 1280
-        private const val SCHWELLE = 0.5f
-        @JvmStatic private external fun lade(mel: String, merkmale: String, wort: String): Long
-        @JvmStatic private external fun hoere(p: Long, a: FloatArray): Float
+        @JvmStatic private external fun lade(mel: String, merkmale: String, worte: Array<String>): Long
+        @JvmStatic private external fun hoere(p: Long, a: FloatArray): FloatArray
         @JvmStatic private external fun neu(p: Long)
         @JvmStatic private external fun frei(p: Long)
     }

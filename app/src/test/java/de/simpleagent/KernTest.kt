@@ -79,6 +79,16 @@ class VerstehenTest {
         println("Blindtest: $richtig richtig, $weiter weitergegeben, falsch ${falsch.size}: $falsch")
         assertTrue("$falsch", falsch.size <= alle.size / 20)
     }
+    @Test fun zweiterBlindtest() {
+        val falsch = mutableListOf<String>(); var richtig = 0; var weiter = 0
+        val alle = File("../tools/blindtest2.tsv").readLines().filter { it.isNotBlank() }.map { it.split("\t") }
+        for ((satz, soll) in alle) {
+            val ist = if (Sofort.antwort(satz, LocalDateTime.now()) { 50 } != null) "sofort" else (Regeln.finde(satz) ?: erkenner.befehl(satz))?.aktion ?: "hilfe"
+            if (ist == soll) richtig++ else if (ist == "hilfe") { weiter++; println("Blind2 weiter: $satz") } else falsch += "$satz -> $ist"
+        }
+        println("Blind2: $richtig richtig, $weiter weitergegeben, falsch ${falsch.size}: $falsch")
+        assertTrue("$falsch", falsch.size <= alle.size / 20)
+    }
     @Test fun schnell() {
         repeat(200) { erkenner.befehl("mach mal bitte das licht an") }
         val t = System.nanoTime(); repeat(1000) { erkenner.befehl("trag für dienstag um 10 uhr friseur ein") }
@@ -97,6 +107,43 @@ class VerstehenTest {
     }
 }
 
+class SofortTest {
+    private val jetzt = LocalDateTime.of(2026, 12, 24, 20, 5)
+    private fun a(s: String) = Sofort.antwort(s, jetzt) { 80 }
+
+    @Test fun auskunft() {
+        assertEquals("Es ist 20 Uhr 05.", a("Wie spät ist es?")); assertEquals("Es ist 20 Uhr 05.", a("wieviel uhr ist es"))
+        assertEquals("Heute ist Donnerstag, der 24. Dezember 2026.", a("Welcher Tag ist heute?")); assertEquals(a("Welcher Tag ist heute?"), a("welches datum haben wir heute"))
+        assertEquals("Noch 7 Tage, das ist Donnerstag, der 31. Dezember 2026.", a("wie viele Tage sind es noch bis Silvester"))
+        assertEquals("Das ist heute.", a("wie lange noch bis weihnachten")); assertEquals("Der Akku hat noch 80 Prozent.", a("Wie voll ist mein Akku?"))
+        assertEquals(LocalDate.of(2027, 3, 28), Sofort.ostern(2027)); assertEquals(LocalDate.of(2024, 3, 31), Sofort.ostern(2024))
+        for (s in listOf("wie alt ist die erde", "mach das licht an", "zehn", "zwölf uhr dreißig", "12:30", "timer auf zehn minuten", "morgen", "")) assertNull(s, a(s))
+    }
+    @Test fun rechnen() {
+        mapOf("Was ist zwei plus zwei?" to "4", "rechne 15 mal 12" to "180", "wie viel sind 20 Prozent von 80" to "16", "wieviel ist hundert geteilt durch acht" to "12,5",
+            "2 plus 3 mal 4" to "14", "drei komma fünf mal zwei" to "7", "3,5 + 1,25" to "4,75", "zehn minus zwölf" to "minus 2", "zwei hoch zehn" to "1024",
+            "zweitausendfünfhundert durch fünf" to "500", "1.000 mal 1.000" to "1000000", "rechne bitte 7 mal 8" to "56",
+        ).forEach { (s, e) -> assertEquals(s, "Das ist $e.", a(s)) }
+        assertEquals("Das ist ungefähr 3,333.", a("zehn durch drei")); assertEquals("Durch null kann man nicht teilen.", a("fünf durch null"))
+        assertNull(a("was ist zwei plus")); assertNull(a("was ist ein hund plus eine katze"))
+    }
+    @Test fun wetterfragen() {
+        mapOf("Wie wird das Wetter morgen?" to Befehl("wetter", "morgen"), "wie wird das wetter in berlin" to Befehl("wetter", "heute", "berlin"),
+            "Regnet es heute?" to Befehl("wetter", "heute"), "wird es morgen regnen" to Befehl("wetter", "morgen"), "wie warm wird es am samstag in bad homburg" to Befehl("wetter", "samstag", "bad homburg"),
+            "brauche ich morgen einen regenschirm" to Befehl("wetter", "morgen"), "wetter" to Befehl("wetter", "heute"), "wetter in köln am freitag" to Befehl("wetter", "freitag", "köln"),
+        ).forEach { (s, b) -> assertEquals(s, b, Regeln.finde(s)) }
+        assertEquals("app_oeffnen", Regeln.finde("öffne die wetter app")?.aktion); assertNull(Regeln.finde("wetterfeste jacke kaufen")); assertNull(Regeln.finde("ist es schlimm wenn ich fehle"))
+    }
+    @Test fun wetterSatz() {
+        fun st(h: Int, g: Double, r: Double, c: Int, i: String) = """{"timestamp":"2026-12-25T%02d:00:00+01:00","temperature":$g,"precipitation":$r,"precipitation_probability":$c,"icon":"$i","wind_gust_speed":20.0}""".format(h)
+        val zone = java.time.ZoneId.of("Europe/Berlin"); val heute = LocalDate.of(2026, 12, 24); val morgen = heute.plusDays(1)
+        fun j(vararg s: String) = "{\"weather\":[${s.joinToString(",")}]}"
+        assertEquals("Morgen in Köln: 2 bis 6 Grad, bewölkt. Regen ab etwa 14 Uhr möglich.",
+            Wetter.sag(j(st(3, -4.0, 0.0, 0, "clear-night"), st(8, 2.0, 0.0, 5, "cloudy"), st(12, 6.0, 0.0, 10, "cloudy"), st(13, 5.0, 0.0, 10, "cloudy"), st(14, 5.0, 1.2, 80, "rain")), morgen, heute, 20, "Köln", zone))
+        assertNull(Wetter.sag("{}", morgen, heute, 20, "Köln", zone)); assertNull(Wetter.sag(j(), morgen, heute, 20, "Köln", zone))
+    }
+}
+
 class GehirnTest {
     private inner class Test_(var stufen: Map<Zugriff, Stufe> = emptyMap(), var ja: Boolean = true) : Umgebung {
         val getan = mutableListOf<String>(); val gefragt = mutableListOf<String>()
@@ -110,6 +157,7 @@ class GehirnTest {
         override fun eigeneBefehle() = saetze
         override fun planeSchritt(s: Schritt) = Plan(Zugriffe.WEB, s.inhalt) { getan += s.inhalt; "ok" }
         override fun erkenne(satz: String): Befehl? = null
+        override fun sofort(satz: String) = Sofort.antwort(satz, LocalDateTime.of(2026, 12, 24, 20, 5)) { 80 }
         override fun helfer() = hilfe?.let { h -> object : Helfer {
             override val zugriff = Zugriffe.CLOUD
             override fun hilf(satz: String, apps: List<EigeneApp>): Hilfe { gesendet++; return h }
@@ -146,6 +194,28 @@ class GehirnTest {
         u.saetze = EigenerSatz.ausJson(EigenerSatz.zuJson(listOf(EigenerSatz("suche nach *", listOf(
             Schritt(Schritt.Art.BEFEHL, "taschenlampe aus"), Schritt(Schritt.Art.BEFEHL, "suche nach x"), Schritt(Schritt.Art.WEB, "https://a.de/?q=*"))))))
         Gehirn(u).verarbeite("Suche nach Kaffee & Tee"); assertEquals(listOf("lampe", "https://a.de/?q=kaffee%20%26%20tee"), u.getan)
+    }
+    @Test fun mehrereBefehle() {
+        val alle = Zugriffe.FEST.associateWith { Stufe.ERLAUBT }
+        val u = Test_(alle); Gehirn(u).verarbeite("Mach die Taschenlampe an und öffne Spotify und dann mach lauter"); assertEquals(listOf("lampe", "app_oeffnen", "lautstaerke"), u.getan)
+        // Ein unbekannter Teil: gar nichts halb ausführen
+        val v = Test_(alle); Gehirn(v).verarbeite("mach die taschenlampe an und ruf mama an"); assertTrue(v.getan.isEmpty())
+        val w = Test_(alle); Gehirn(w).verarbeite("timer auf eine stunde und zehn minuten"); assertEquals(listOf("timer"), w.getan)
+        // Jeder Teil braucht seine eigene Freigabe
+        val x = Test_(mapOf(Zugriffe.LAMPE to Stufe.ERLAUBT)); Gehirn(x).verarbeite("öffne spotify und mach die taschenlampe an"); assertEquals(listOf("lampe"), x.getan)
+    }
+    @Test fun nachfragen() {
+        val u = Test_(mapOf(Zugriffe.WECKER to Stufe.ERLAUBT)); val g = Gehirn(u)
+        val a = g.antworte("Stell einen Timer"); assertEquals("Wie lange soll der Timer laufen?", a.text); assertTrue(u.getan.isEmpty())
+        assertNull(g.antworte("Zehn Minuten.", a.offen).offen); assertEquals(listOf("timer"), u.getan)
+        assertEquals("Okay, ich lasse es.", g.antworte("abbrechen", a.offen).text); assertEquals(1, u.getan.size)
+        assertEquals("Es ist 20 Uhr 05.", g.antworte("wie spät ist es", a.offen).text)
+        // Auch die Antwort umgeht keine Freigabe
+        u.stufen = emptyMap(); g.antworte("zehn minuten", a.offen); assertEquals(1, u.getan.size)
+    }
+    @Test fun weckerAusUndZeigen() {
+        assertEquals("wecker_aus", Regeln.finde("stell den wecker aus")?.aktion); assertEquals("timer_aus", Regeln.finde("Timer stoppen")?.aktion); assertEquals("timer_aus", Regeln.finde("stopp den timer")?.aktion)
+        assertEquals("wecker_zeigen", Regeln.finde("zeig mir meine wecker")?.aktion)
     }
     @Test fun jaNein() {
         assertEquals(true, Gehirn.jaNein("Ja, mach das.")); assertEquals(false, Gehirn.jaNein("nein")); assertEquals(false, Gehirn.jaNein("ja nee lass"))

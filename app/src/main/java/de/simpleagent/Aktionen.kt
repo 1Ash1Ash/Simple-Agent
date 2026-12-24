@@ -97,6 +97,22 @@ class Aktionen(private val ctx: Context) {
                     starte(i, "Route zu $ziel.", "eine Karten-App")
                 }
             }
+            // Android kennt zum Ausschalten nur "den nächsten oder gerade klingelnden". Den Rest zeigt die Uhr-App zur Auswahl.
+            "wecker_aus" -> Plan(z, "Den nächsten Wecker ausschalten") {
+                starte(Intent(AlarmClock.ACTION_DISMISS_ALARM).putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_NEXT), "Die Uhr-App schaltet den nächsten Wecker aus.", "eine passende Uhr-App")
+            }
+            "timer_aus" -> Plan(z, "Timer beenden") {
+                val i = Intent("android.intent.action.DISMISS_TIMER") // Erst ab Android 9, ältere Uhren zeigen die Liste.
+                if (i.resolveActivity(ctx.packageManager) != null) starte(i, "Die Uhr-App beendet den Timer.", "eine Uhr-App")
+                else starte(Intent(AlarmClock.ACTION_SHOW_TIMERS), "Hier sind deine Timer.", "eine passende Uhr-App")
+            }
+            "wecker_zeigen" -> Plan(z, "Wecker zeigen") { starte(Intent(AlarmClock.ACTION_SHOW_ALARMS), "Hier sind deine Wecker.", "eine Uhr-App") }
+            "timer_zeigen" -> Plan(z, "Timer zeigen") { starte(Intent(AlarmClock.ACTION_SHOW_TIMERS), "Hier sind deine Timer.", "eine passende Uhr-App") }
+            "wetter" -> {
+                val ort = b.text.ifBlank { Assistent.e.wetterort }.ifBlank { throw Hinweis("Für welchen Ort? Sag zum Beispiel: Wetter in Köln. Oder trag deinen Ort in der App unter System ein.") }
+                val heute = jetzt.toLocalDate(); val tag = Zeit.nurTag(b.zeit, heute) ?: heute
+                Plan(z, "Das Wetter für $ort abrufen") { WetterQuelle.sag(ort, tag) }
+            }
             else -> throw Hinweis("Das kann ich nicht.")
         }
     }
@@ -204,6 +220,9 @@ class Aktionen(private val ctx: Context) {
         // Namen, die auf jedem Handy anders heißen
         return when (g) {
             "kamera" -> "Kamera" to Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+            "wlan", "wlaneinstellungen", "wifi" -> "WLAN" to Intent(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS)
+            "bluetooth", "bluetootheinstellungen" -> "Bluetooth" to Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            "akkueinstellungen", "energiesparen" -> "Akku" to Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
             "browser", "internet" -> "Browser" to Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)
             "taschenrechner", "rechner" -> "Rechner" to Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR)
             "kalender" -> "Kalender" to Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)

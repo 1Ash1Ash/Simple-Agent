@@ -35,8 +35,15 @@ object Hoeren {
 class Satz(private val r: OnlineRecognizer) : AutoCloseable {
     private val s = r.createStream()
     var bisher = ""; private set
+    private var proben = 0
+    /** Sekunden, ab denen der Text zählt: Das Weckwort-Modell hat hier gerufen, davor steht nur das Weckwort. */
+    private var ab = 0f
+    val gerufen get() = ab > 0f
+
+    fun rufHier() { ab = proben / Hoeren.RATE.toFloat() - 0.1f }
 
     fun fuettere(a: FloatArray): String? {
+        proben += a.size
         s.acceptWaveform(a, Hoeren.RATE)
         while (r.isReady(s)) r.decode(s)
         bisher = r.getResult(s).text.trim()
@@ -44,17 +51,30 @@ class Satz(private val r: OnlineRecognizer) : AutoCloseable {
         return ende()
     }
 
+    /** Der Text nach dem Ruf, gemessen an der Zeit jeder Silbe. Nur vor [ende] sinnvoll. */
+    var nachRuf = ""; private set
+
     /** Schließt den Satz sofort ab. Etwas Stille hinterher, sonst fehlt die letzte Silbe. */
     fun ende(): String {
         s.acceptWaveform(FloatArray(Hoeren.RATE * 6 / 10), Hoeren.RATE)
         while (r.isReady(s)) r.decode(s)
         // Bei Geräuschen liefert das Modell einzelne Satzzeichen; sie sind kein Satz und kein Befehl.
-        val t = r.getResult(s).text.trimStart { !it.isLetterOrDigit() }.trimEnd()
-        r.reset(s); bisher = ""
+        val e = r.getResult(s)
+        val t = e.text.trimStart { !it.isLetterOrDigit() }.trimEnd()
+        nachRuf = if (ab > 0f) ab(e.tokens, e.timestamps, ab) else ""
+        r.reset(s); bisher = ""; proben = 0; ab = 0f
         return t
     }
 
     override fun close() = s.release()
+
+    companion object {
+        /** Ganze Wörter, die ab [ab] Sekunden beginnen. Wortanfänge tragen das Zeichen "▁" oder ein Leerzeichen. */
+        fun ab(silben: Array<String>, zeiten: FloatArray, ab: Float): String {
+            val i = silben.indices.firstOrNull { it < zeiten.size && zeiten[it] >= ab && silben[it].let { x -> x.startsWith(" ") || x.startsWith("▁") } } ?: return ""
+            return silben.drop(i).joinToString("").replace('▁', ' ').trimStart { !it.isLetterOrDigit() }.trimEnd()
+        }
+    }
 }
 
 class Mikrofon : AutoCloseable {

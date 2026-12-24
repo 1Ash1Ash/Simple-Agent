@@ -62,6 +62,8 @@ class Erkenner(ein: InputStream) {
         val (klasse, sicher) = rate(satz)
         if (sicher < GRENZE || klasse == Befehl.HILFE) return null
         val t = Regeln.glatt(satz)
+        // "Schreib Tom, ich bin in zehn Minuten da" ist eine Nachricht und kein Timer.
+        if (nachricht.containsMatchIn(t) && !t.contains("kalender")) return null
         val aktion = klasse.substringBefore(':'); val wert = klasse.substringAfter(':', "")
         return when (aktion) {
             "timer" -> if (Zeit.dauer(t) == null) null else Befehl(aktion, zeit = t,
@@ -86,6 +88,7 @@ class Erkenner(ein: InputStream) {
 
     companion object {
         const val GRENZE = 0.6f
+        private val nachricht = Regex("^(?:schreib|schreibe|schick|schicke|sag|sage|antworte|richte) (?!mir |mich |in |das |es |bescheid)[a-zäöüß]+ .*\\b(?:ich|dass|wir|er|sie|bin|komme)\\b")
         private val vorn = ("öffne öffnet starte startet start mach macht mache mir geh auf in zeig zeige ich möchte will brauche zu zur wechsel wechsle " +
             "ruf bring mich spring die der den das app").split(" ").toSet()
         private val hinten = "öffnen starten aufmachen auf app an".split(" ").toSet()

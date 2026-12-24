@@ -10,7 +10,7 @@ data class Befehl(val aktion: String, val zeit: String = "", val text: String = 
         const val HILFE = "hilfe"
         val AKTIONEN = listOf(
             "timer", "wecker", "termin_neu", "termine_lesen", "app_oeffnen",
-            "lampe", "lautstaerke", "musik", "navigation",
+            "lampe", "lautstaerke", "musik", "navigation", "wetter", "wecker_aus", "timer_aus", "wecker_zeigen", "timer_zeigen",
         )
 
         fun ausJson(o: JSONObject) = Befehl(

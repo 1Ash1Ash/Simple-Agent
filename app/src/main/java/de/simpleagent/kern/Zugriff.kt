@@ -18,13 +18,15 @@ object Zugriffe {
     val NAVIGATION = Zugriff("navigation", "Navigation", "Startet die Route in deiner Karten-App")
     val CLOUD = Zugriff("cloud", "Cloud-KI", "Schickt deinen erkannten Satz an Claude, wenn das Handy nicht weiterweiß")
 
+    val WETTER = Zugriff("wetter", "Wetter", "Fragt den Deutschen Wetterdienst (Bright Sky). Gesendet wird nur der Ort, den du nennst oder einträgst, nie dein Standort")
+
     val LINKS = Zugriff("links", "Links öffnen", "Für deine eigenen Befehle: öffnet die Adresse, die du eingetragen hast")
     val WEB = Zugriff("web", "Web-Aufrufe", "Für deine eigenen Befehle: ruft eine Adresse im Hintergrund auf, z. B. fürs Smart Home")
 
-    val FEST = listOf(WECKER, KALENDER_LESEN, KALENDER_SCHREIBEN, APPS, LAMPE, LAUTSTAERKE, MUSIK, NAVIGATION, LINKS, WEB, CLOUD)
+    val FEST = listOf(WECKER, KALENDER_LESEN, KALENDER_SCHREIBEN, APPS, LAMPE, LAUTSTAERKE, MUSIK, NAVIGATION, WETTER, LINKS, WEB, CLOUD)
 
     fun fuer(aktion: String): Zugriff? = when (aktion) {
-        "timer", "wecker" -> WECKER
+        "timer", "wecker", "wecker_aus", "timer_aus", "wecker_zeigen", "timer_zeigen" -> WECKER
         "termin_neu" -> KALENDER_SCHREIBEN
         "termine_lesen" -> KALENDER_LESEN
         "app_oeffnen" -> APPS
@@ -32,6 +34,7 @@ object Zugriffe {
         "lautstaerke" -> LAUTSTAERKE
         "musik" -> MUSIK
         "navigation" -> NAVIGATION
+        "wetter" -> WETTER
         else -> null
     }
 }

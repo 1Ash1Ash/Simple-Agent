@@ -16,6 +16,8 @@ nächstes lied bitte
 {"aktion":"musik","zeit":"","text":"","wert":"weiter"}
 wie komme ich zum hauptbahnhof
 {"aktion":"navigation","zeit":"","text":"hauptbahnhof","wert":""}
+regnet es morgen in hamburg
+{"aktion":"wetter","zeit":"morgen","text":"hamburg","wert":""}
 wie alt ist die erde
 {"aktion":"hilfe","zeit":"","text":"","wert":""}
 schreib anna dass ich später komme

@@ -4,7 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.os.Handler
@@ -23,12 +26,15 @@ import android.content.Context
 private fun Context.darfHoeren() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 private val haupt = Handler(Looper.getMainLooper())
 
-private const val GELB = 0xFFFCEE0A.toInt()
-private const val CYAN = 0xFF00F0FF.toInt()
-private const val NACHT = 0xFF07070D.toInt()
+private const val ROT = 0xFFFF3B4E.toInt()
+private const val CYAN = 0xFF2FE6F2.toInt()
+private const val NACHT = 0xFF07080A.toInt()
+
+private fun Context.schrift(id: Int): Typeface = androidx.core.content.res.ResourcesCompat.getFont(this, id) ?: Typeface.MONOSPACE
 
 private fun Context.knopf(t: String, farbe: Int, tu: () -> Unit) = Button(this).apply {
-    text = t; setTextColor(farbe); setBackgroundColor(0xFF14141F.toInt()); typeface = Typeface.MONOSPACE; isAllCaps = true
+    text = t; setTextColor(farbe); typeface = schrift(R.font.rajdhani_700); isAllCaps = true; textSize = 17f; letterSpacing = .05f; stateListAnimator = null
+    background = RippleDrawable(ColorStateList.valueOf(farbe and 0x55FFFFFF), GradientDrawable().apply { setColor(0xFF14161B.toInt()); setStroke((resources.displayMetrics.density + .5f).toInt(), farbe) }, null)
     setOnClickListener { tu() }
 }
 
@@ -40,8 +46,8 @@ class DiktatTastatur : InputMethodService() {
 
     override fun onCreateInputView(): View {
         val dp = resources.displayMetrics.density
-        anzeige = TextView(this).apply { setTextColor(CYAN); textSize = 16f; typeface = Typeface.MONOSPACE; gravity = Gravity.CENTER; minHeight = (72 * dp).toInt() }
-        start = knopf("● Diktieren", GELB) { if (d == null) hoere() else d?.stopp() }
+        anzeige = TextView(this).apply { setTextColor(CYAN); textSize = 16f; typeface = schrift(R.font.share_tech_mono); gravity = Gravity.CENTER; minHeight = (72 * dp).toInt() }
+        start = knopf("● Diktieren", ROT) { if (d == null) hoere() else d?.stopp() }
         val reihe = LinearLayout(this).apply {
             fun rein(v: View, g: Float) = addView(v, LinearLayout.LayoutParams(0, (56 * dp).toInt(), g).apply { setMargins(4, 4, 4, 4) })
             rein(knopf("⌨", CYAN) { wechsle() }, 1f)
@@ -113,7 +119,7 @@ class DiktatFenster : Activity() {
         super.onCreate(b)
         if (!darfHoeren()) { startActivity(Intent(this, MainActivity::class.java)); setResult(RecognizerIntent.RESULT_AUDIO_ERROR); finish(); return }
         val t = TextView(this).apply {
-            text = "Ich höre …"; textSize = 22f; setTextColor(CYAN); setBackgroundColor(NACHT); typeface = Typeface.MONOSPACE; gravity = Gravity.CENTER
+            text = "Ich höre …"; textSize = 22f; setTextColor(CYAN); setBackgroundColor(NACHT); typeface = schrift(R.font.share_tech_mono); gravity = Gravity.CENTER
             minHeight = (180 * resources.displayMetrics.density).toInt(); setPadding(48, 48, 48, 48); setOnClickListener { d?.stopp() }
         }
         setContentView(t)

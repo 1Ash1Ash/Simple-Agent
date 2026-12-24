@@ -43,6 +43,10 @@ object Assistent : Umgebung {
     val verlauf = mutableStateListOf<Eintrag>()
     @Volatile private var antwort: CompletableFuture<Boolean>? = null
     @Volatile var spricht = false; private set
+    private var offen: Nachfrage? = null
+    private var offenBis = 0L
+    /** Der Dienst soll ohne neues Weckwort auf die Antwort warten. */
+    @Volatile var nachhaken = false
     val wartetAufJa get() = antwort != null
 
     const val KANAL_DIENST = "dienst"
@@ -59,15 +63,24 @@ object Assistent : Umgebung {
     private fun haupt(tu: () -> Unit) { ctx.mainExecutor_().execute(tu) }
     private fun Context.mainExecutor_() = androidx.core.content.ContextCompat.getMainExecutor(this)
 
+    private val laufend = java.util.concurrent.atomic.AtomicInteger()
+    /** Ein Befehl wird gerade bearbeitet oder beantwortet. */
+    val beschaeftigt get() = laufend.get() > 0
+
     fun frage(satz: String, laut: Boolean) {
+        laufend.incrementAndGet()
         haupt { zustand = Zustand.DENKT; mitschrift = satz }
-        arbeit.execute {
-            val r = try { Gehirn(this).verarbeite(satz) } catch (f: Exception) {
-                android.util.Log.e("SimpleAgent", "Befehl gescheitert", f); "Das hat leider nicht geklappt."
+        arbeit.execute { try {
+            val davor = offen?.takeIf { System.currentTimeMillis() < offenBis }; offen = null
+            val a = try { Gehirn(this).antworte(satz, davor) } catch (f: Exception) {
+                android.util.Log.e("SimpleAgent", "Befehl gescheitert", f); Antwort("Das hat leider nicht geklappt.")
             }
+            val r = a.text
             haupt { verlauf.add(0, Eintrag(java.time.LocalTime.now().withNano(0), satz, r)); if (verlauf.size > 30) verlauf.removeAt(verlauf.lastIndex) }
             if (laut) sprich(r)
+            if (a.offen != null) { offen = a.offen; offenBis = System.currentTimeMillis() + 30_000; nachhaken = laut && Dienst.laeuft }
             haupt { mitschrift = ""; zustand = if (Dienst.laeuft) Zustand.WARTET else Zustand.AUS }
+            } finally { laufend.decrementAndGet() }
             // Das große Modell belegt über 1 GB; nach zwei Minuten Ruhe wieder freigeben.
             entladen?.cancel(false); entladen = aufraeumen.schedule({ HandyModell.entlade() }, 2, TimeUnit.MINUTES)
         }
@@ -94,6 +107,9 @@ object Assistent : Umgebung {
     override fun plane(b: Befehl) = aktionen.plane(b)
     override fun eigeneApps() = aktionen.eigeneApps()
     override fun planeEigene(app: EigeneApp, b: EigenerBefehl, text: String) = aktionen.planeEigene(app, b, text)
+    override fun sofort(satz: String) = Sofort.antwort(satz, java.time.LocalDateTime.now()) {
+        ctx.getSystemService(android.os.BatteryManager::class.java)?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
+    }
     override fun eigeneBefehle() = e.saetze
     override fun planeSchritt(s: Schritt) = aktionen.planeSchritt(s)
     override fun erkenne(satz: String) = erkenner.befehl(satz)

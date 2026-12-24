@@ -34,7 +34,7 @@ class OberflaecheTest {
         File(f, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun seite(name: String) = app.onNode(hasText(name) and hasClickAction() and isSelectable()).performClick()
+    private fun seite(name: String) = app.onNode(hasText(name.uppercase()) and hasClickAction() and isSelectable()).performClick()
 
     @Test fun alleSeitenOeffnen() {
         for (n in listOf("Start", "Zugriffe", "Befehle", "KI", "System")) { seite(n); app.waitForIdle(); bild(n) }
@@ -45,9 +45,16 @@ class OberflaecheTest {
         app.onNodeWithText("Alle Zugriffe sind noch aus.", substring = true).assertExists()
     }
 
+    @Test fun sofortantwortBrauchtKeineFreigabe() {
+        app.onNode(hasSetTextAction()).performTextInput("Was ist zwölf mal zwölf")
+        app.onNodeWithText("LOS").performClick()
+        app.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); Assistent.verlauf.isNotEmpty() }
+        assertEquals("Das ist 144.", Assistent.verlauf.first().er)
+    }
+
     @Test fun getippterBefehlOhneFreigabeTutNichts() {
         app.onNode(hasSetTextAction()).performTextInput("Taschenlampe an")
-        app.onNodeWithText("Los").performClick()
+        app.onNodeWithText("LOS").performClick()
         app.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); Assistent.verlauf.isNotEmpty() }
         app.waitForIdle(); bild("Verlauf")
         assertTrue(Assistent.verlauf.first().er, "Taschenlampe" in Assistent.verlauf.first().er || "aus" in Assistent.verlauf.first().er)

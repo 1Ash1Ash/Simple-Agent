@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:enabled="true" android:icon="@drawable/ic_app" android:shortcutId="sprechen" android:shortcutShortLabel="@string/sprechen">
+        <intent android:action="android.intent.action.ASSIST" android:targetClass="de.simpleagent.RufFenster" android:targetPackage="de.simpleagent" />
+    </shortcut>
+</shortcuts>
