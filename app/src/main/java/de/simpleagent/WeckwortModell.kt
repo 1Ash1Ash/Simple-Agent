@@ -4,13 +4,13 @@ import android.content.Context
 import java.io.File
 
 /**
- * Hört auf einzelne Wörter, ohne dass die große Spracherkennung läuft. Eingebaut sind „Computer“, „Ja“ und „Nein“
+ * Hört auf einzelne Wörter, ohne dass die große Spracherkennung läuft. Eingebaut sind „Computer“ und „Nein“ (ein drittes, „Ja“, ist zu ungenau und bleibt ungenutzt)
  * (Training: tools/weckwort_training), dazu kommt auf Wunsch eine eigene Datei im openWakeWord-Format.
  * Der native Teil steht in weckwort.cpp.
  */
 class WeckwortModell(ctx: Context, eigene: File?) : AutoCloseable {
     /** Wie sicher jedes Wort gerade gefallen ist, 0 bis 1. */
-    class Werte(val computer: Float, val ja: Float, val nein: Float, val eigenes: Float)
+    class Werte(val computer: Float, val nein: Float, val eigenes: Float)
 
     private var p: Long
     private val block = FloatArray(BLOCK)
@@ -27,7 +27,7 @@ class WeckwortModell(ctx: Context, eigene: File?) : AutoCloseable {
         var w: Werte? = null
         for (x in a) {
             block[voll++] = x
-            if (voll == BLOCK) { voll = 0; w = hoere(p, block).let { Werte(it[0], it[1], it[2], it.getOrElse(3) { 0f }) } }
+            if (voll == BLOCK) { voll = 0; w = hoere(p, block).let { Werte(it[0], it[2], it.getOrElse(3) { 0f }) } }
         }
         return w
     }

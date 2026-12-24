@@ -15,6 +15,15 @@ for i in 0 1 2 3; do python 1_stimmen.py $i 4 & done; wait
 for i in 0 1 2 3; do python 2_merkmale.py $i 4 & done; wait
 python 3_training.py
 python 4_schreiben.py ../../app/src/main/assets/worte.onnx
+python 5_nutzen.py 0 4
 ```
 
 Gemessen wird nur an Stimmen und Aufnahmen, die im Training nicht vorkamen.
+
+| Ergebnis | nur Spracherkennung | mit Modell (ab 0,9) |
+|---|---|---|
+| „Computer“, 60 Clips von zwei neuen deutschen Stimmen | 48 % | 70 % |
+| „Computer“, 100 Clips von anderen neuen Stimmen | 80 % | 100 % |
+
+Fehlalarme am Satzanfang: 2 in 2,6 Stunden durchgehender echter Rede. Alle Rufe stammen von künstlichen Stimmen.
+„Ja“ fiel durch (0,9: 1 % bei neuen deutschen Stimmen, 14 von 683 kurzen Wörtern falsch) und wird in der App nicht benutzt.

@@ -53,16 +53,17 @@ class Dienst : Service() {
             var mik: Mikrofon? = Mikrofon()
             val vorlauf = ArrayDeque<FloatArray>() // Die Pause-Erkennung merkt Sprache erst kurz nach dem Anfang.
             var aktiv = false; var ruhe = 0; var gerufenBis = 0L; var fehler = 0; var taub = false
-            var ja = 0f; var nein = 0f; var ruheBis = 0L
+            var nein = 0f; var ruheBis = 0L
 
-            fun ruhig() { vad.reset(); vad.clear(); vorlauf.clear(); if (aktiv) satz.ende(); aktiv = false; m.vergiss(); ja = 0f; nein = 0f }
+            fun ruhig() { vad.reset(); vad.clear(); vorlauf.clear(); if (aktiv) satz.ende(); aktiv = false; m.vergiss(); nein = 0f }
             fun gerufen() { gerufenBis = System.currentTimeMillis() + 7000; Assistent.zustand = Assistent.Zustand.HOERT; Assistent.piep() }
             fun text(t: String, imSatz: Boolean) {
-                val j = ja; val n = nein; ja = 0f; nein = 0f
+                val n = nein; nein = 0f
                 if (Assistent.wartetAufJa) {
-                    // Ein einzelnes "Ja" überhört die Spracherkennung oft. Dann entscheidet das eigene Wort-Modell, im Zweifel für Nein.
-                    val r = Gehirn.jaNein(t) ?: if (t.count { it == ' ' } > 1) null else if (n >= NEIN_AB) false else if (j >= JA_AB && n < NEIN_AB / 2) true else null
-                    r?.let(Assistent::beantworte); return
+                    // Ein einzelnes „Nein“ überhört die Spracherkennung manchmal, dann hilft das Wort-Modell. Für „Ja“ ist es
+                    // nicht sicher genug: Es verwechselt „Na“ und „Jan“ damit, und ein falsches Ja führt etwas aus.
+                    val r = Gehirn.jaNein(t) ?: if (t.count { it == ' ' } <= 1 && n >= NEIN_AB) false else null
+                    if (r != null) Assistent.beantworte(r) else Assistent.unklar(); return
                 }
                 if (t.isEmpty() && !imSatz || Assistent.beschaeftigt) return
                 val offen = System.currentTimeMillis() < gerufenBis
@@ -89,7 +90,7 @@ class Dienst : Service() {
                 if (einmal && gerufenBis == 0L && !aktiv && !Assistent.beschaeftigt && !Assistent.wartetAufJa) { stopSelf(); break }
                 val wartet = gerufenBis == 0L && !Assistent.wartetAufJa
                 m.hoere(a)?.let { w ->
-                    ja = maxOf(ja, w.ja); nein = maxOf(nein, w.nein)
+                    nein = maxOf(nein, w.nein)
                     if (!wartet || einmal || Assistent.beschaeftigt || System.currentTimeMillis() < ruheBis) return@let
                     if (datei != null && w.eigenes >= 0.5f) { ruheBis = System.currentTimeMillis() + 1500; ruhig(); gerufen() }
                     // Die Spracherkennung läuft schon mit und kennt den Rest des Satzes. Sie erfährt nur, wo er anfängt.
@@ -129,10 +130,9 @@ class Dienst : Service() {
     companion object {
         const val STOPP = "stopp"
         const val RUF = "ruf"
-        // Gemessen mit tools/weckwort_training. Ein falsches Ja führt etwas aus, darum ist es am strengsten.
-        const val COMPUTER_AB = 0.7f
-        const val JA_AB = 0.9f
-        const val NEIN_AB = 0.6f
+        // Gemessen mit tools/weckwort_training
+        const val COMPUTER_AB = 0.9f
+        const val NEIN_AB = 0.7f
         @Volatile var laeuft = false; private set
         fun datei(c: android.content.Context) = File(c.filesDir, "weckwort.onnx")
     }

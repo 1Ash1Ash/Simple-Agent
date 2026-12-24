@@ -42,12 +42,12 @@ Was auch immer ein Modell vorschlägt, die Freigabe prüft an einer einzigen Ste
 | Stufe | Bedeutung |
 |---|---|
 | Aus | passiert nie |
-| Fragen | jedes Mal Rückfrage, Ja oder Nein per Stimme oder Knopf; keine Antwort heißt Nein |
+| Fragen | jedes Mal Rückfrage, per Stimme oder Knopf (am sichersten „Einverstanden“ oder „Nein, bitte nicht“); keine Antwort heißt Nein |
 | Erlaubt | läuft sofort |
 
 ## Weckwort
 
-Voreingestellt ist „Computer“. Dafür, und für ein einzelnes „Ja“ oder „Nein“, ist ein kleines selbst trainiertes Modell eingebaut
+Voreingestellt ist „Computer“. Dafür, und für ein einzelnes „Nein“, ist ein kleines selbst trainiertes Modell eingebaut
 (`tools/weckwort_training`). Du kannst ein anderes Wort eintippen oder unter **KI → Weckwort** ein eigenes [openWakeWord](https://github.com/dscripka/openWakeWord)-Modell (`.onnx`) auswählen.
 
 ## Stimme und Diktat für andere Apps

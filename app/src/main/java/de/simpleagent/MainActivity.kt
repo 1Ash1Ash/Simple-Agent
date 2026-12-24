@@ -312,7 +312,7 @@ internal fun farbeVon(z: Assistent.Zustand) = when (z) { Assistent.Zustand.AUS -
     }
 
     Kopf("Was darf ich?", "Zugriffe")
-    T("Aus: passiert nie. Fragen: Du bestätigst jedes Mal mit Ja. Erlaubt: läuft sofort.", Grau, 15, Modifier.padding(bottom = 6.dp))
+    T("Aus: passiert nie. Fragen: Du bestätigst jedes Mal, am besten mit „Einverstanden“. Erlaubt: läuft sofort.", Grau, 15, Modifier.padding(bottom = 6.dp))
     hinweis?.let { Karte(Rot) { T(it) } }
     Zugriffe.FEST.forEach { Zeile(it) }
     Titel("Deine eigenen Apps")

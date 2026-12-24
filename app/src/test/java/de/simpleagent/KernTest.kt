@@ -229,6 +229,11 @@ class GehirnTest {
         assertEquals("wecker_aus", Regeln.finde("stell den wecker aus")?.aktion); assertEquals("timer_aus", Regeln.finde("Timer stoppen")?.aktion); assertEquals("timer_aus", Regeln.finde("stopp den timer")?.aktion)
         assertEquals("wecker_zeigen", Regeln.finde("zeig mir meine wecker")?.aktion)
     }
+    @Test fun einverstanden() {
+        for (t in listOf("Einverstanden", "Ein verstanden.", "Okay, mach das", "Ja, bitte")) assertEquals(t, true, Gehirn.jaNein(t))
+        for (t in listOf("nicht einverstanden", "Nein, bitte nicht", "Ein bitte nicht")) assertEquals(t, false, Gehirn.jaNein(t))
+        for (t in listOf("", "Da bitte", "das habe ich verstanden")) assertNull(t, Gehirn.jaNein(t))
+    }
     @Test fun jaNein() {
         assertEquals(true, Gehirn.jaNein("Ja, mach das.")); assertEquals(false, Gehirn.jaNein("nein")); assertEquals(false, Gehirn.jaNein("ja nee lass"))
         assertNull(Gehirn.jaNein("wie bitte")); assertNull(Gehirn.jaNein(""))

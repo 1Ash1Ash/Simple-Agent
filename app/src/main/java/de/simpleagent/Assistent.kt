@@ -41,7 +41,7 @@ object Assistent : Umgebung {
     var offeneFrage by mutableStateOf<String?>(null); private set
     var mitschrift by mutableStateOf("")
     val verlauf = mutableStateListOf<Eintrag>()
-    @Volatile private var antwort: CompletableFuture<Boolean>? = null
+    @Volatile private var antwort: CompletableFuture<Boolean?>? = null
     @Volatile var spricht = false; private set
     private var offen: Nachfrage? = null
     private var offenBis = 0L
@@ -49,6 +49,7 @@ object Assistent : Umgebung {
     @Volatile var nachhaken = false
     val wartetAufJa get() = antwort != null
 
+    private const val NOCHMAL = "Das war undeutlich. Sag bitte „Einverstanden“ oder „Nein, bitte nicht“."
     const val KANAL_DIENST = "dienst"
     const val KANAL_FRAGE = "frage"
 
@@ -100,6 +101,8 @@ object Assistent : Umgebung {
     fun fehler(t: String) = haupt { verlauf.add(0, Eintrag(java.time.LocalTime.now().withNano(0), "System", t)) }
 
     fun beantworte(ja: Boolean) { antwort?.complete(ja) }
+    /** Es wurde etwas gesagt, aber weder Ja noch Nein verstanden. */
+    fun unklar() { antwort?.complete(null) }
 
     // ---------- Umgebung ----------
 
@@ -120,18 +123,21 @@ object Assistent : Umgebung {
     }
 
     override fun frage(text: String): Boolean {
-        val f = CompletableFuture<Boolean>()
         haupt { offeneFrage = text }
         val nm = ctx.getSystemService(NotificationManager::class.java)
         fun knopf(name: String, ja: Boolean) = Notification.Action.Builder(null, name, PendingIntent.getBroadcast(ctx, if (ja) 1 else 2,
             Intent(ctx, AntwortEmpfaenger::class.java).putExtra("ja", ja), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .apply { if (Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true) }.build()
         nm.notify(2, Notification.Builder(ctx, KANAL_FRAGE).setSmallIcon(R.drawable.ic_mic).setContentTitle("Darf ich?").setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text)).addAction(knopf("Ja", true)).addAction(knopf("Nein", false)).setTimeoutAfter(25_000).build())
+            .setStyle(Notification.BigTextStyle().bigText(text)).addAction(knopf("Ja", true)).addAction(knopf("Nein", false)).setTimeoutAfter(75_000).build())
         try {
-            antwort = f
-            if (Dienst.laeuft) { sprich(text); haupt { zustand = Zustand.HOERT } }
-            return f.get(20, TimeUnit.SECONDS)
+            // Ein einzelnes „Ja“ geht in der Spracherkennung oft unter, „Einverstanden“ kommt meist an.
+            for (gesagt in listOf("$text Einverstanden?", NOCHMAL, NOCHMAL)) {
+                val f = CompletableFuture<Boolean?>(); antwort = f
+                if (Dienst.laeuft) { sprich(gesagt); haupt { zustand = Zustand.HOERT } }
+                f.get(20, TimeUnit.SECONDS)?.let { return it }
+            }
+            return false
         } catch (_: TimeoutException) { return false } finally {
             antwort = null; nm.cancel(2); haupt { offeneFrage = null; zustand = Zustand.DENKT }
         }

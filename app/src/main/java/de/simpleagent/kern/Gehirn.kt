@@ -137,12 +137,12 @@ class Gehirn(private val u: Umgebung) {
         private val EINWORT = setOf("lauter", "leiser", "stumm", "musik")
         fun kennung(a: EigeneApp, b: EigenerBefehl) = "${a.paket}/${b.name}"
 
-        private val ja = setOf("ja", "jo", "jep", "klar", "gerne", "genau", "ok", "okay", "mach", "bestätigen", "jawohl")
+        private val ja = setOf("ja", "jo", "jep", "klar", "gerne", "genau", "ok", "okay", "mach", "bestätigen", "jawohl", "einverstanden", "einverstand")
         private val nein = setOf("nein", "nee", "ne", "nicht", "stopp", "stop", "abbrechen", "abbruch", "lass", "niemals")
 
         /** Null: weder Ja noch Nein. Ein Nein im Satz gewinnt immer. */
         fun jaNein(text: String): Boolean? {
-            val w = Zeit.saeubern(text).replace(".", " ").split(" ").filter { it.isNotEmpty() }
+            val w = Zeit.saeubern(text).replace(".", " ").replace(Regex("\\bein? verstanden"), "einverstanden").split(" ").filter { it.isNotEmpty() }
             return when {
                 w.any { it in nein } -> false
                 w.size <= 4 && w.any { it in ja } -> true
