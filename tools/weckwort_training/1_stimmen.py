@@ -1,3 +1,4 @@
+# Spricht kurze Clips mit vielen künstlichen Stimmen: 1_stimmen.py NUMMER ANZAHL (Aufteilung auf Prozessorkerne)
 import sherpa_onnx as s,numpy as np,glob,sys,os,random,time,wave
 W,NW=int(sys.argv[1]),int(sys.argv[2]); random.seed(100+W); rng=np.random.default_rng(W)
 def T(n,f=None):
@@ -6,7 +7,7 @@ def T(n,f=None):
 L=[]
 for n in ("tts/vits-piper-en_US-libritts_r-medium","tts/vits-piper-en_GB-vctk-medium"):
     t=T(n,n+"/de.onnx"); N=t.num_speakers; cut=int(N*.88); L.append((n[-20:-7],t,N,cut))
-DE=[("ramona","tts/vits-piper-de_DE-ramona-low",0),("karlsson","tts/vits-piper-de_DE-karlsson-low",0),("pavoque","tts/vits-piper-de_DE-pavoque-low",0),("thoremo","tts/vits-piper-de_DE-thorsten_emotional-medium",0),("eva","tts/vits-piper-de_DE-eva_k-x_low",1),("kerstin","../tts/vits-piper-de_DE-kerstin-low",1)]
+DE=[("ramona","tts/vits-piper-de_DE-ramona-low",0),("karlsson","tts/vits-piper-de_DE-karlsson-low",0),("pavoque","tts/vits-piper-de_DE-pavoque-low",0),("thoremo","tts/vits-piper-de_DE-thorsten_emotional-medium",0),("eva","tts/vits-piper-de_DE-eva_k-x_low",1),("kerstin","tts/vits-piper-de_DE-kerstin-low",1)]
 DE=[(a,T(p),h) for a,p,h in DE]
 AEHN="Kommentar|Kompost|Komponist|Komm mal her|Komm mal rüber|Butter|Kutter|kaputter|Reporter|Computa|Kompass|Kommt er|Kommt er wieder|Komplett|Kompliment|kompakter|Konferenz|Konditor|Beta|Futter|Mutter|Commander|Kommode|Komet|Punkte|Kommissar|Kompromiss|Jupiter|Geputzter|Vermuter|Com|Pute|Stuttgart|Trompeter|unkomplizierter|und guter|ein guter|Konto|bekomme|Tut er|Kommunikation".split("|")
 KURZ="Jacke|Januar|Jahr|Jetzt|Jana|Jan|Jaguar|Na|Nah|Da|Ah|Aha|Haha|Wa|Papa|Mama|Nee|Nie|Neu|Neun|Rein|Kein|Mein|Dein|Sein|Wein|Bein|Stein|Eins|Einer|Nadel|Genau das|Hallo|Hey|Tja|Pause|Danke|Was|Wie bitte|Moment|Warte|Vielleicht|Weiß nicht|Egal|Morgen|Tschüss|Gleich|Fein|Klein|Allein|Schrein|Nur|Nun|Nase|Jammer|Jäger|Jeder|Ja nein|Und|Oder|Äh|Hm|Hä|So|Also|Gut".split("|")

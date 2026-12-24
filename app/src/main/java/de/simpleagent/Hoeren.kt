@@ -39,8 +39,9 @@ class Satz(private val r: OnlineRecognizer) : AutoCloseable {
     /** Sekunden, ab denen der Text zählt: Das Weckwort-Modell hat hier gerufen, davor steht nur das Weckwort. */
     private var ab = 0f
     val gerufen get() = ab > 0f
+    val sekunden get() = proben / Hoeren.RATE.toFloat()
 
-    fun rufHier() { ab = proben / Hoeren.RATE.toFloat() - 0.1f }
+    fun rufHier() { ab = maxOf(0.01f, sekunden - 0.1f) }
 
     fun fuettere(a: FloatArray): String? {
         proben += a.size

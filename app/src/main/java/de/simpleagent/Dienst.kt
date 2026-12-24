@@ -93,7 +93,8 @@ class Dienst : Service() {
                     if (!wartet || einmal || Assistent.beschaeftigt || System.currentTimeMillis() < ruheBis) return@let
                     if (datei != null && w.eigenes >= 0.5f) { ruheBis = System.currentTimeMillis() + 1500; ruhig(); gerufen() }
                     // Die Spracherkennung läuft schon mit und kennt den Rest des Satzes. Sie erfährt nur, wo er anfängt.
-                    else if (eingebaut && w.computer >= COMPUTER_AB) {
+                    // Nur am Satzanfang: Mitten im Gespräch ist „Computer“ kein Ruf.
+                    else if (eingebaut && w.computer >= COMPUTER_AB && (!aktiv || satz.sekunden < 2.5f)) {
                         ruheBis = System.currentTimeMillis() + 1500
                         if (aktiv) { satz.rufHier(); Assistent.zustand = Assistent.Zustand.HOERT } else { ruhig(); gerufen() }
                     }

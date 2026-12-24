@@ -107,6 +107,13 @@ class VerstehenTest {
     }
 }
 
+class NachRufTest {
+    @Test fun textNachDemRuf() {
+        val s = arrayOf(" C", "om", "p", "ut", "er", ",", " mach", " das", " Li", "cht", " an", "."); val z = floatArrayOf(.6f, .7f, .8f, .9f, 1.1f, 1.3f, 1.5f, 1.8f, 2f, 2.1f, 2.4f, 2.6f)
+        assertEquals("mach das Licht an.", Satz.ab(s, z, 1f)); assertEquals("", Satz.ab(s, z, 3f)); assertEquals("", Satz.ab(emptyArray(), floatArrayOf(), 1f))
+    }
+}
+
 class SofortTest {
     private val jetzt = LocalDateTime.of(2026, 12, 24, 20, 5)
     private fun a(s: String) = Sofort.antwort(s, jetzt) { 80 }
