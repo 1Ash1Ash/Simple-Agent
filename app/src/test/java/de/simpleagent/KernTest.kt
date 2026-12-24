@@ -145,7 +145,7 @@ class SofortTest {
 }
 
 class GehirnTest {
-    private inner class Test_(var stufen: Map<Zugriff, Stufe> = emptyMap(), var ja: Boolean = true) : Umgebung {
+    private inner class Test_(var stufen: Map<Zugriff, Stufe> = emptyMap(), var ja: Boolean = true, val echt: Erkenner? = null) : Umgebung {
         val getan = mutableListOf<String>(); val gefragt = mutableListOf<String>()
         var geplant = 0; var hilfe: Hilfe? = null; var gesendet = 0
         var apps = emptyList<EigeneApp>(); var saetze = emptyList<EigenerSatz>()
@@ -156,7 +156,7 @@ class GehirnTest {
         override fun planeEigene(app: EigeneApp, b: EigenerBefehl, text: String) = Plan(app.zugriff, b.name) { getan += "${b.name}:$text"; "ok" }
         override fun eigeneBefehle() = saetze
         override fun planeSchritt(s: Schritt) = Plan(Zugriffe.WEB, s.inhalt) { getan += s.inhalt; "ok" }
-        override fun erkenne(satz: String): Befehl? = null
+        override fun erkenne(satz: String): Befehl? = echt?.befehl(satz)
         override fun sofort(satz: String) = Sofort.antwort(satz, LocalDateTime.of(2026, 12, 24, 20, 5)) { 80 }
         override fun helfer() = hilfe?.let { h -> object : Helfer {
             override val zugriff = Zugriffe.CLOUD
@@ -198,6 +198,11 @@ class GehirnTest {
     @Test fun mehrereBefehle() {
         val alle = Zugriffe.FEST.associateWith { Stufe.ERLAUBT }
         val u = Test_(alle); Gehirn(u).verarbeite("Mach die Taschenlampe an und öffne Spotify und dann mach lauter"); assertEquals(listOf("lampe", "app_oeffnen", "lautstaerke"), u.getan)
+        for ((satz, soll) in listOf(
+            "navigiere nach köln und mach die musik an" to listOf("navigation", "musik"), "timer auf zehn minuten und öffne spotify" to listOf("timer", "app_oeffnen"),
+            "öffne spotify und mach lauter" to listOf("app_oeffnen", "lautstaerke"), "weck mich um sieben und mach das licht aus" to listOf("wecker", "lampe"),
+            "trag morgen um acht brot und milch kaufen ein" to listOf<String>(),
+        )) { val q = Test_(alle, echt = Erkenner(File("src/main/assets/erkenner.bin").inputStream())); Gehirn(q).verarbeite(satz); assertEquals(satz, soll, q.getan) }
         // Ein unbekannter Teil: gar nichts halb ausführen
         val v = Test_(alle); Gehirn(v).verarbeite("mach die taschenlampe an und ruf mama an"); assertTrue(v.getan.isEmpty())
         val w = Test_(alle); Gehirn(w).verarbeite("timer auf eine stunde und zehn minuten"); assertEquals(listOf("timer"), w.getan)

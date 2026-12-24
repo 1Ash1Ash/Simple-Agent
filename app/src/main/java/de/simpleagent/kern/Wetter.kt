@@ -27,9 +27,9 @@ object Wetter {
         val schnee = nass.count { it.art in setOf("snow", "sleet", "hail") } * 2 > nass.size
         val himmel = h.groupingBy { it.art.substringBefore("-day").substringBefore("-night") }.eachCount().maxByOrNull { it.value }?.key
         val s = StringBuilder("${Zeit.sag(tag, heute).replaceFirstChar { it.uppercase() }} in $ort: ")
-        if (tag == heute) s.append("jetzt ${h.first().grad.roundToInt()} Grad, noch ")
         val min = h.minOf { it.grad }.roundToInt(); val max = h.maxOf { it.grad }.roundToInt()
-        s.append(if (min == max) "$max Grad" else "$min bis $max Grad")
+        if (tag == heute) s.append("jetzt ${h.first().grad.roundToInt()} Grad").append(if (min == max) "" else ", später $min bis $max Grad")
+        else s.append(if (min == max) "$max Grad" else "$min bis $max Grad")
         s.append(when (himmel) { "clear" -> ", klar"; "partly-cloudy" -> ", teils bewölkt"; "cloudy" -> ", bewölkt"; "fog" -> ", neblig"; else -> "" }).append(". ")
         s.append(when {
             nass.isEmpty() -> "Es bleibt trocken."
