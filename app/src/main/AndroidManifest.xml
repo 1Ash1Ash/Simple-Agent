@@ -66,11 +66,15 @@
             <meta-data android:name="android.speech.tts" android:resource="@xml/stimme" />
         </service>
 
+        <activity android:name=".StimmenAuskunft" android:exported="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter><action android:name="android.speech.tts.engine.CHECK_TTS_DATA" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+            <intent-filter><action android:name="android.speech.tts.engine.GET_SAMPLE_TEXT" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
+
         <service
             android:name=".ErkennungsDienst"
             android:exported="true"
             android:label="@string/diktat"
-            android:foregroundServiceType="microphone"
             android:permission="android.permission.RECORD_AUDIO">
             <intent-filter><action android:name="android.speech.RecognitionService" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
             <meta-data android:name="android.speech" android:resource="@xml/diktat" />

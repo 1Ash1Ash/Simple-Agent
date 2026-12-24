@@ -77,3 +77,15 @@ class StimmenDienst : TextToSpeechService() {
         } catch (_: Exception) { cb.error(TextToSpeech.ERROR_SYNTHESIS) }
     }
 }
+
+/** Die Android-Einstellungen fragen hier nach, welche Sprachen vorhanden sind und was als Beispiel vorgelesen wird. */
+class StimmenAuskunft : android.app.Activity() {
+    override fun onCreate(b: android.os.Bundle?) {
+        super.onCreate(b)
+        if (intent.action == TextToSpeech.Engine.ACTION_CHECK_TTS_DATA) setResult(TextToSpeech.Engine.CHECK_VOICE_DATA_PASS, android.content.Intent()
+            .putStringArrayListExtra(TextToSpeech.Engine.EXTRA_AVAILABLE_VOICES, arrayListOf("deu-DEU"))
+            .putStringArrayListExtra(TextToSpeech.Engine.EXTRA_UNAVAILABLE_VOICES, arrayListOf()))
+        else setResult(TextToSpeech.LANG_AVAILABLE, android.content.Intent().putExtra("sampleText", "Hallo, so klinge ich auf deinem Handy."))
+        finish()
+    }
+}
