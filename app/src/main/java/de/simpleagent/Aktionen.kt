@@ -65,9 +65,16 @@ class Aktionen(private val ctx: Context) {
             "termin_neu" -> termin(z, b, jetzt)
             "termine_lesen" -> {
                 val heute = jetzt.toLocalDate()
-                val tag = Zeit.nurTag(b.zeit, heute) ?: heute
-                val s = Zeit.sag(tag, heute)
-                Plan(z, "Deine Termine für $s vorlesen") { termine(tag, s) }
+                val t = b.zeit.lowercase(); val tag = Zeit.nurTag(b.zeit, heute)
+                val montag = heute.minusDays(heute.dayOfWeek.value - 1L); val samstag = montag.plusDays(5)
+                when {
+                    tag != null -> Zeit.sag(tag, heute).let { s -> Plan(z, "Deine Termine für $s vorlesen") { termine(tag, tag, s) } }
+                    Regex("nächste[nr]? termin|als nächstes").containsMatchIn(t) -> Plan(z, "Deinen nächsten Termin vorlesen") { naechster() }
+                    Regex("(?:nächste[rn]?|kommende[rn]?) woche").containsMatchIn(t) -> Plan(z, "Deine Termine der nächsten Woche vorlesen") { termine(montag.plusDays(7), montag.plusDays(13), "nächste Woche") }
+                    "woche" in t && "wochenende" !in t -> Plan(z, "Deine Termine dieser Woche vorlesen") { termine(heute, montag.plusDays(6), "diese Woche") }
+                    "wochenende" in t -> Plan(z, "Deine Termine am Wochenende vorlesen") { termine(maxOf(heute, samstag), samstag.plusDays(1), "am Wochenende") }
+                    else -> Plan(z, "Deine Termine für heute vorlesen") { termine(heute, heute, "heute") }
+                }
             }
             "app_oeffnen" -> {
                 val (name, start) = findeApp(b.text) ?: throw Hinweis("Eine App namens ${b.text} finde ich nicht.")
@@ -124,7 +131,7 @@ class Aktionen(private val ctx: Context) {
             "wecker_zeigen" -> Plan(z, "Wecker zeigen") { starte(Intent(AlarmClock.ACTION_SHOW_ALARMS), "Hier sind deine Wecker.", "eine Uhr-App", AppArt.UHR) }
             "timer_zeigen" -> Plan(z, "Timer zeigen") { starte(Intent(AlarmClock.ACTION_SHOW_TIMERS), "Hier sind deine Timer.", "eine passende Uhr-App", AppArt.UHR) }
             "wetter" -> {
-                val ort = b.text.ifBlank { Assistent.e.wetterort }.ifBlank { throw Hinweis("Für welchen Ort? Sag zum Beispiel: Wetter in Köln. Oder trag deinen Ort in der App unter System ein.") }
+                val ort = b.text.ifBlank { Assistent.e.wetterort }.ifBlank { throw Hinweis("Für welchen Ort? Sag zum Beispiel: Wetter in Köln. Oder trag deinen Ort in der App unter Einstellungen, Wetter ein.") }
                 val heute = jetzt.toLocalDate(); val tag = Zeit.nurTag(b.zeit, heute) ?: heute
                 Plan(z, "Das Wetter für $ort abrufen") { WetterQuelle.sag(ort, tag) }
             }
@@ -148,8 +155,8 @@ class Aktionen(private val ctx: Context) {
             }
             "nachrichten_lesen" -> {
                 val apps = Assistent.e.vorleseApps
-                if (!Lauscher.erlaubt(ctx)) throw Hinweis("Dafür fehlt noch eine Erlaubnis von Android. Du findest sie in der App unter System.")
-                if (apps.isEmpty()) throw Hinweis("Schalte zuerst in der App unter System ein, welche Apps ich vorlesen darf.")
+                if (!Lauscher.erlaubt(ctx)) throw Hinweis("Dafür fehlt noch eine Erlaubnis von Android. Du findest sie in der App unter Einstellungen, Nachrichten vorlesen.")
+                if (apps.isEmpty()) throw Hinweis("Schalte zuerst in der App unter Einstellungen, Nachrichten vorlesen ein, welche Apps ich vorlesen darf.")
                 Plan(z, "Deine Benachrichtigungen vorlesen") {
                     val l = Lauscher.texte(apps) ?: throw Hinweis("Ich komme gerade nicht an die Benachrichtigungen. Versuch es gleich noch einmal.")
                     if (l.isEmpty()) "Nichts Neues." else l.take(5).joinToString(" ") { if (it.last() in ".!?") it else "$it." } + if (l.size > 5) " Und ${l.size - 5} weitere." else ""
@@ -327,20 +334,38 @@ class Aktionen(private val ctx: Context) {
         "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${CalendarContract.Calendars.VISIBLE} = 1", null,
         "${CalendarContract.Calendars.IS_PRIMARY} DESC, ${CalendarContract.Calendars._ID}")?.use { if (it.moveToFirst()) it.getLong(0) to (it.getString(1) ?: "") else null }
 
-    private fun termine(tag: java.time.LocalDate, sagTag: String): String {
-        val von = tag.atStartOfDay(zone).toInstant().toEpochMilli(); val bis = tag.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().let { ContentUris.appendId(it, von); ContentUris.appendId(it, bis - 1) }.build()
-        val l = mutableListOf<String>()
-        ctx.contentResolver.query(uri, arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY),
-            "${CalendarContract.Instances.VISIBLE} = 1", null, "${CalendarContract.Instances.ALL_DAY} DESC, ${CalendarContract.Instances.BEGIN}")?.use { c ->
-            while (c.moveToNext()) {
-                val titel = c.getString(0)?.ifBlank { null } ?: "Ohne Titel"; val i = java.time.Instant.ofEpochMilli(c.getLong(1))
-                if (c.getInt(2) == 1) { if (i.atZone(ZoneOffset.UTC).toLocalDate() <= tag) l += "ganztägig $titel" }
-                else { val s = i.atZone(zone); l += if (s.toLocalDate() < tag) "weiterhin $titel" else "um ${Zeit.sag(s.toLocalTime())} $titel" }
+    private class Eintragung(val tag: java.time.LocalDate, val sagt: String, val beginn: Long)
+
+    private fun lade(von: java.time.LocalDate, bis: java.time.LocalDate, hoechstens: Int = Int.MAX_VALUE, ab: Long = 0): List<Eintragung> {
+        val a = von.atStartOfDay(zone).toInstant().toEpochMilli(); val e = bis.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().let { ContentUris.appendId(it, a); ContentUris.appendId(it, e - 1) }.build()
+        val l = mutableListOf<Eintragung>()
+        ctx.contentResolver.query(uri, arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.END),
+            "${CalendarContract.Instances.VISIBLE} = 1", null, "${CalendarContract.Instances.BEGIN}")?.use { c ->
+            while (c.moveToNext() && l.size < hoechstens) {
+                val titel = c.getString(0)?.ifBlank { null } ?: "Ohne Titel"; val beginn = c.getLong(1); val i = java.time.Instant.ofEpochMilli(beginn)
+                if (beginn < ab) continue
+                if (c.getInt(2) == 1) {
+                    // Ganztägiges steht in UTC im Kalender und ragt je nach Zeitzone in die Nachbartage.
+                    val t = i.atZone(ZoneOffset.UTC).toLocalDate(); val ende = java.time.Instant.ofEpochMilli(c.getLong(3)).atZone(ZoneOffset.UTC).toLocalDate()
+                    if (t <= bis && ende > von) l += Eintragung(maxOf(t, von), "ganztägig $titel", if (t < von) Long.MIN_VALUE else t.atStartOfDay(zone).toInstant().toEpochMilli() - 1)
+                } else { val s = i.atZone(zone); l += if (s.toLocalDate() < von) Eintragung(von, "weiterhin $titel", beginn) else Eintragung(s.toLocalDate(), "um ${Zeit.sag(s.toLocalTime())} $titel", beginn) }
             }
         }
-        val anfang = sagTag.replaceFirstChar { it.uppercase() }
-        return when (l.size) { 0 -> "$anfang steht nichts im Kalender."; 1 -> "$anfang: ${l[0]}."; else -> "$anfang sind es ${l.size} Termine: ${l.take(8).joinToString(", ")}." }
+        return l.sortedWith(compareBy({ it.tag }, { it.beginn }))
+    }
+
+    private fun termine(von: java.time.LocalDate, bis: java.time.LocalDate, sagt: String): String {
+        val l = lade(von, bis); val anfang = sagt.replaceFirstChar { it.uppercase() }; val heute = java.time.LocalDate.now()
+        fun s(x: Eintragung) = if (von == bis) x.sagt else "${Zeit.sag(x.tag, heute)} ${x.sagt}"
+        val rest = if (l.size > 8) " Und ${l.size - 8} weitere." else ""
+        return when (l.size) { 0 -> "$anfang steht nichts im Kalender."; 1 -> "$anfang: ${s(l[0])}."; else -> "$anfang sind es ${l.size} Termine: ${l.take(8).joinToString(if (von == bis) ", " else "; ") { s(it) }}.$rest" }
+    }
+
+    private fun naechster(): String {
+        val heute = java.time.LocalDate.now()
+        val x = lade(heute, heute.plusDays(365), 1, System.currentTimeMillis()).firstOrNull() ?: return "Im nächsten Jahr steht nichts im Kalender."
+        return "Dein nächster Termin ist ${Zeit.sag(x.tag, heute)} ${x.sagt}."
     }
 
     // ---------- Apps ----------

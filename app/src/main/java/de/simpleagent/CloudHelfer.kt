@@ -18,7 +18,7 @@ class CloudHelfer(private val schluessel: String?, private val modell: CloudMode
     override val zugriff = Zugriffe.CLOUD
 
     override fun hilf(satz: String, apps: List<EigeneApp>, stueck: (String) -> Unit): Hilfe {
-        val client = verbindung(schluessel ?: throw Hinweis("Für die Cloud fehlt noch dein API-Schlüssel. Du trägst ihn in der App unter KI ein."), adresse)
+        val client = verbindung(schluessel ?: throw Hinweis("Für die Cloud fehlt noch dein API-Schlüssel. Du trägst ihn in der App unter Einstellungen, KI ein."), adresse)
         try {
             val r = client.beta().messages().create(anfrage(satz, apps))
             when (r.stopReason().orElse(null)) {

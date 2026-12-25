@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "muster_norm.h"
 #include "onnxruntime_c_api.h"
 
 extern "C" {
@@ -311,6 +312,7 @@ struct Wecker {
     Netz mel, merk, worte;
     std::unique_ptr<Eigenes> eigen;
     std::vector<float> vor, m, e;
+    std::vector<float> muster; // Eingesprochene Rufe, je FENSTER * MERKMALE Werte der Länge 1
     int anlauf = 0, lang = FENSTER;
 
     Wecker(const std::string &a, const std::string &b, const std::string &c, const std::string &datei, float ab, int breite) : mel(a), merk(b), worte(c) {
@@ -321,7 +323,28 @@ struct Wecker {
         vor.assign(VOR, 0); m.assign(MEL * BAENDER, 1); e.assign(lang * MERKMALE, 0); anlauf = 0;
         if (eigen) eigen->neu();
     }
-    /** Computer, Ja, Nein und, falls geladen, das eigene Wort. */
+    /** Die letzten 1,3 Sekunden als Muster der Länge 1. */
+    std::vector<float> fenster() const {
+        std::vector<float> f(e.end() - FENSTER * MERKMALE, e.end());
+        float l = 1e-9f;
+        for (size_t i = 0; i < f.size(); i++) { f[i] = (f[i] - MITTE[i % MERKMALE]) / STREUUNG[i % MERKMALE]; l += f[i] * f[i]; }
+        for (float &v : f) v /= std::sqrt(l);
+        return f;
+    }
+    /** Wie sehr es gerade nach den eingesprochenen Rufen klingt: Mittel der zwei ähnlichsten. */
+    float aehnlich() const {
+        const size_t n = FENSTER * MERKMALE;
+        if (muster.size() < 2 * n) return 0;
+        const auto f = fenster();
+        float a = -1, b = -1;
+        for (size_t i = 0; i + n <= muster.size(); i += n) {
+            float s = 0;
+            for (size_t k = 0; k < n; k++) s += muster[i + k] * f[k];
+            if (s > a) { b = a; a = s; } else if (s > b) b = s;
+        }
+        return (a + b) / 2;
+    }
+    /** Computer, Ja, Nein, Ähnlichkeit mit den eingesprochenen Rufen und, falls geladen, das eigene Wort. */
     std::vector<float> hoere(const float *a) {
         std::vector<float> x(vor);
         for (int i = 0; i < BLOCK; i++) x.push_back(a[i] * 32767.f);
@@ -337,6 +360,9 @@ struct Wecker {
         const bool bereit = ++anlauf >= 6;
         std::vector<float> w(3);
         if (bereit) { std::vector<float> f(e.end() - FENSTER * MERKMALE, e.end()); w = worte.lauf(f, {1, FENSTER, MERKMALE}); }
+        w.resize(3);
+        // Ohne jeden Anklang an „Computer“ zählt die Ähnlichkeit nicht, dann muss sie auch niemand ausrechnen.
+        w.push_back(w[0] >= .005f ? aehnlich() : 0);
         if (eigen) { float z = eigen->hoere(a, e.data() + (lang - eigen->fenster) * MERKMALE); w.push_back(bereit ? z : 0); }
         return w;
     }
@@ -372,6 +398,21 @@ Java_de_simpleagent_WeckwortModell_hoere(JNIEnv *j, jclass, jlong p, jfloatArray
         if (r) j->SetFloatArrayRegion(r, 0, (jsize) w.size(), w.data());
         return r;
     } catch (const std::exception &f) { wirf(j, f.what()); return nullptr; }
+}
+
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_de_simpleagent_WeckwortModell_fenster(JNIEnv *j, jclass, jlong p) {
+    auto w = reinterpret_cast<Wecker *>(p)->fenster();
+    jfloatArray r = j->NewFloatArray((jsize) w.size());
+    if (r) j->SetFloatArrayRegion(r, 0, (jsize) w.size(), w.data());
+    return r;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_de_simpleagent_WeckwortModell_setzeMuster(JNIEnv *j, jclass, jlong p, jfloatArray a) {
+    std::vector<float> x(j->GetArrayLength(a));
+    j->GetFloatArrayRegion(a, 0, (jsize) x.size(), x.data());
+    reinterpret_cast<Wecker *>(p)->muster = std::move(x);
 }
 
 extern "C" JNIEXPORT void JNICALL

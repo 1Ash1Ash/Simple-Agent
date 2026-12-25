@@ -79,6 +79,16 @@ class VerstehenTest {
         println("Blindtest: $richtig richtig, $weiter weitergegeben, falsch ${falsch.size}: $falsch")
         assertTrue("$falsch", falsch.size <= alle.size / 20)
     }
+    @Test fun ueberarbeiteteRegeln() {
+        fun b(t: String) = Regeln.finde(t)?.let { "${it.aktion}|${it.text}|${it.wert}" }
+        assertEquals("anrufen|mama|", b("Ruf Mama auf dem Handy an")); assertEquals("anrufen|tom|", b("Ruf bitte bei Tom an"))
+        assertEquals("musik|rammstein|start", b("Spiel Musik von Rammstein auf Spotify")); assertEquals(null, b("Spiel etwas Musik auf Spotify"))
+        assertEquals("musik||fortsetzen", b("Spiel weiter Musik")); assertEquals("musik||weiter", b("Spiel das nächste Lied"))
+        assertEquals("nachricht|Ich bin gleich da|Tom", b("Schreib Tom ich bin gleich da")); assertEquals(null, b("Schreib auf ich muss los"))
+        assertEquals("liste_dazu|Milch|Einkaufsliste", b("Wir brauchen noch Milch")); assertEquals("liste_dazu|Eier|Einkaufsliste", b("Ich brauche noch Eier auf der Einkaufsliste"))
+        assertEquals(null, b("Wir brauchen noch fünf Minuten")); assertEquals(null, b("Vergiss nicht am Donnerstag ist Zahnreinigung"))
+        assertEquals("app_oeffnen|kamera|", b("Mach ein Foto")); assertEquals("nachrichten_lesen||", b("Lies die letzte Nachricht vor"))
+    }
     @Test fun zweiterBlindtest() {
         val falsch = mutableListOf<String>(); var richtig = 0; var weiter = 0
         val alle = File("../tools/blindtest2.tsv").readLines().filter { it.isNotBlank() }.map { it.split("\t") }

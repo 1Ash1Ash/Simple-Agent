@@ -26,7 +26,7 @@ class OberflaecheTest {
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
 
     /** Die Seite überlebt absichtlich einen Neuaufbau, soll aber nicht in den nächsten Test. */
-    @org.junit.After fun zurueck() { MainActivity.seite.intValue = 0; Blatt.text = "" }
+    @org.junit.After fun zurueck() { MainActivity.seite = Seite.START; Blatt.text = "" }
 
     private fun bild(name: String) {
         val b = app.runOnIdle {
@@ -37,15 +37,30 @@ class OberflaecheTest {
         File(f, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun seite(name: String) = app.onNode(hasText(name.uppercase()) and hasClickAction() and isSelectable()).performClick()
+    private fun tippe(name: String) = app.onNode(hasText(name) and hasClickAction()).performScrollTo().performClick()
 
     @Test fun alleSeitenOeffnen() {
-        for (n in listOf("Start", "Zugriffe", "Befehle", "Text", "KI", "System")) { seite(n); app.waitForIdle(); bild(n) }
+        app.waitForIdle(); bild("Start")
+        for (s in Seite.entries - Seite.START) { app.runOnIdle { MainActivity.seite = s }; app.waitForIdle(); app.onNodeWithText(s.titel).assertExists(); bild("S_${s.name}") }
+    }
+
+    /** Vom Menü in eine Einstellung und mit dem Pfeil wieder ganz zurück. */
+    @Test fun wegeFuehrenHinUndZurueck() {
+        app.onNodeWithContentDescription("Menü").performClick(); app.mainClock.advanceTimeBy(400); app.waitForIdle(); bild("Menue")
+        tippe("Einstellungen"); app.waitForIdle(); tippe("Mikrofon"); app.waitForIdle(); assertEquals(Seite.MIKROFON, MainActivity.seite)
+        app.onNodeWithContentDescription("Zurück").performClick(); app.waitForIdle(); assertEquals(Seite.EINSTELLUNGEN, MainActivity.seite)
+        app.runOnIdle { app.activity.onBackPressedDispatcher.onBackPressed() }; app.waitForIdle(); assertEquals(Seite.START, MainActivity.seite)
+    }
+
+    @Test fun zugriffAendern() {
+        app.runOnIdle { MainActivity.seite = Seite.ZUGRIFFE }; app.waitForIdle()
+        app.onNodeWithText("ERLAUBT").assertDoesNotExist(); tippe("Taschenlampe"); app.waitForIdle(); bild("Zugriff_offen"); tippe("ERLAUBT"); app.waitForIdle()
+        assertEquals(Stufe.ERLAUBT, Assistent.e.stufe(Zugriffe.LAMPE)); assertTrue(stand(Seite.ZUGRIFFE), stand(Seite.ZUGRIFFE).startsWith("1 erlaubt"))
     }
 
     @Test fun zuBeginnIstAllesAus() {
         Zugriffe.FEST.forEach { assertEquals(it.id, Stufe.AUS, Assistent.e.stufe(it)) }
-        app.onNodeWithText("Alle Zugriffe sind noch aus.", substring = true).assertExists()
+        app.onNodeWithText("Alle Zugriffe sind noch aus", substring = true).assertExists()
     }
 
     @Test fun sofortantwortBrauchtKeineFreigabe() {
@@ -85,7 +100,7 @@ class OberflaecheTest {
     @Test fun verlaufUeberlebtDenNeustart() {
         Assistent.frage("Was ist zwei plus zwei", false); warte(1)
         val datei = File(app.activity.filesDir, "verlauf.json")
-        app.waitUntil(5_000) { datei.exists() && "Das ist 4." in datei.readText() }
+        app.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400)); datei.exists() && "Das ist 4." in datei.readText() }
         val alt = Assistent.verlauf.first()
         app.runOnIdle { Assistent.start(app.activity) }
         assertEquals(listOf(alt.ich to alt.er), Assistent.verlauf.map { it.ich to it.er }); assertEquals(alt.weg, Assistent.verlauf.first().weg)

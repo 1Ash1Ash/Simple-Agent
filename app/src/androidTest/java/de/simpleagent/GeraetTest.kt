@@ -26,6 +26,23 @@ class GeraetTest {
         m.vergiss(); assertTrue(ton("jarvis.wav").stuecke().mapNotNull(m::hoere).maxOf { it.computer } < 0.5f)
     }
 
+    /** Einsprechen mit einer Aufnahme: „Computer“ wird genommen, ein anderes Wort nicht, und danach ist die Ähnlichkeit hoch. */
+    @Test fun einsprechen() {
+        val still = FloatArray(16_000) { (Math.random() * 0.002 - 0.001).toFloat() }
+        val muster = WeckwortModell(ctx, null).use { m ->
+            val s = Einsprechen.Sammler(m)
+            fun spiel(n: String): List<Einsprechen.Sammler.Was> = still.stuecke().map { s.hoere(it, false) } + ton(n).stuecke().map { s.hoere(it, true) } + still.stuecke().map { s.hoere(it, false) }
+            assertTrue(Einsprechen.Sammler.Was.GUT !in spiel("jarvis.wav")); assertEquals(0, s.fertig.size)
+            assertEquals(1, spiel("computer.wav").count { it == Einsprechen.Sammler.Was.GUT }); s.fertig.single()
+        }
+        val zurueck = Einsprechen.ausBytes(Einsprechen.zuBytes(muster))!!; assertTrue(muster.contentEquals(zurueck))
+        WeckwortModell(ctx, null, muster = zurueck).use { m ->
+            still.stuecke().forEach(m::hoere)
+            val w = (ton("computer.wav").stuecke() + still.stuecke()).mapNotNull(m::hoere); assertTrue("${w.maxOf { it.aehnlich }}", w.maxOf { it.aehnlich } > 0.8f)
+            m.vergiss(); assertTrue(ton("jarvis.wav").stuecke().mapNotNull(m::hoere).none { it.ruf })
+        }
+    }
+
     @Test fun fremdeDateien() {
         for (f in listOf("micro.tflite", "oww.tflite")) {
             val d = File(ctx.cacheDir, f).apply { writeBytes(test.assets.open(f).readBytes()) }
@@ -94,24 +111,26 @@ class GeraetTest {
     }
 
     /** Lädt trotz Abbruch zu Ende und bringt Android dazu, nach der Installation zu fragen. */
-    @Test fun updateLaedtWeiterUndFragt() {
-        val apk = File(ctx.packageCodePath); val anfragen = java.util.concurrent.atomic.AtomicInteger()
-        val server = java.net.ServerSocket(0)
-        val faden = kotlin.concurrent.thread { try { while (true) server.accept().use { s ->
+}
+
+/**
+ * Lädt ein Update mit Abbruch in der Mitte und installiert es über die laufende App. Gelingt das, beendet Android diesen Test
+ * mittendrin. Darum läuft er einzeln, und tools/geraetetest.sh prüft danach, ob die App wirklich ersetzt wurde.
+ */
+class UpdateTest {
+    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    @Test fun updateLaedtWeiterUndErsetztDieApp() {
+        val apk = File(ctx.packageCodePath); val anfragen = java.util.concurrent.atomic.AtomicInteger(); val server = java.net.ServerSocket(0)
+        kotlin.concurrent.thread { while (true) try { server.accept().use { s ->
             var ab = 0L; val e = s.getInputStream().bufferedReader(); while (true) { val z = e.readLine() ?: break; if (z.isEmpty()) break; Regex("(?i)range: bytes=(\\d+)-").find(z)?.let { ab = it.groupValues[1].toLong() } }
-            val halb = anfragen.incrementAndGet() == 1; val o = s.getOutputStream()
+            val halb = anfragen.incrementAndGet() == 1; android.util.Log.i("SimpleAgent", "Testserver: ab $ab"); val o = s.getOutputStream()
             o.write("HTTP/1.1 ${if (ab > 0) "206 Partial Content" else "200 OK"}\r\nContent-Length: ${apk.length() - ab}\r\nConnection: close\r\n\r\n".toByteArray())
             apk.inputStream().use { d -> d.skip(ab); val b = ByteArray(1 shl 16); var rest = if (halb) apk.length() / 2 else Long.MAX_VALUE; while (rest > 0) { val k = d.read(b); if (k < 0) break; o.write(b, 0, k); rest -= k } }
-        } } catch (_: java.io.IOException) {} }
-        try {
-            shell("appops set ${ctx.packageName} REQUEST_INSTALL_PACKAGES allow")
-            InstrumentationRegistry.getInstrumentation().startActivitySync(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            Laden.neu = Updater.Neu(99, "Test", "http://127.0.0.1:${server.localPort}/a.apk", apk.length(), null)
-            ctx.startForegroundService(Intent(ctx, UpdateDienst::class.java))
-            assertTrue("Android fragt nicht: ${Laden.meldung}", warte(240) { Laden.bestaetigen != null })
-            assertEquals(2, anfragen.get())
-            assertTrue("Fenster fehlt", warte(20) { "packageinstaller" in shell("dumpsys activity activities").lowercase().lines().filter { "resumedactivity" in it }.joinToString() })
-            shell("input keyevent KEYCODE_BACK"); assertTrue("Abbruch unbemerkt: ${Laden.meldung}", warte(20) { Laden.meldung.orEmpty().contains("abgebrochen") })
-        } finally { server.close(); faden.join(2000); Laden.neu = null; Laden.meldung = null; Laden.bestaetigen = null }
+        } } catch (_: java.io.IOException) { if (server.isClosed) break } }
+        InstrumentationRegistry.getInstrumentation().startActivitySync(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Laden.neu = Updater.Neu(99, "Test", "http://127.0.0.1:${server.localPort}/a.apk", apk.length(), null)
+        ctx.startForegroundService(Intent(ctx, UpdateDienst::class.java))
+        val bis = System.currentTimeMillis() + 240_000; while (System.currentTimeMillis() < bis) Thread.sleep(500)
+        throw AssertionError("Die App wurde nicht ersetzt: ${Laden.meldung}, wartet auf Bestätigung: ${Laden.bestaetigen != null}")
     }
 }

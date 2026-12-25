@@ -31,6 +31,10 @@ object Sofort {
         m("(?:wie (?:voll|leer) ist|wie steht es um) (?:der|mein|den|meinen) akku(?: noch)?|(?:mein |der )?akku(?:stand)?|wie ?viel (?:akku|prozent akku|batterie)(?: hab ich| habe ich| ist| hat das handy)?(?: noch)?(?: übrig| da)?")
             ?.let { return akku()?.let { "Der Akku hat noch $it Prozent." } ?: "Den Akkustand kann ich gerade nicht lesen." }
         m("was kannst du(?: alles| so alles)?|was kann ich (?:dich |alles )?(?:fragen|sagen)|hilfe")?.let { return KANN }
+        m("(?:welches|was für ein) jahr (?:haben wir|ist(?: es)?)(?: gerade| jetzt)?")?.let { return "Wir haben ${heute.year}." }
+        m("(?:welcher|welchen|was für ein(?:en)?) monat (?:haben wir|ist(?: es)?)(?: gerade| jetzt)?")?.let { return "Es ist ${heute.month.getDisplayName(TextStyle.FULL, Locale.GERMAN)}." }
+        m("wer bist du|wie heißt du|was bist du|wie ist dein name")?.let { return "Ich bin Simple-Agent, dein Assistent auf diesem Handy." }
+        m("hallo|hi|hey|guten tag|servus|moin|grüß dich")?.let { return "Hallo. Was kann ich tun?" }
         m("danke(?: schön| dir)?|vielen dank|dankeschön")?.let { return "Gerne." }
         // Nicht über glatt(): das streicht "mal", und saeubern() trennt "3,5".
         val r = Zeit.saeubern(satz.replace(Regex("(\\d),(\\d)"), "$1 komma $2"))

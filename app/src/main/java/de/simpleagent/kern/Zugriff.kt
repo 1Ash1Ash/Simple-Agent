@@ -25,7 +25,7 @@ object Zugriffe {
     val ANRUFEN = Zugriff("anrufen", "Anrufen", "Ruft Kontakte an. Jeder Anruf wird bestätigt", listOf("android.permission.READ_CONTACTS", "android.permission.CALL_PHONE"), immerFragen = true)
     val NACHRICHT_SENDEN = Zugriff("nachricht_senden", "Nachrichten senden", "Schickt SMS und bereitet WhatsApp vor. Jede Nachricht wird vorgelesen und bestätigt. SMS können Geld kosten",
         listOf("android.permission.READ_CONTACTS", "android.permission.SEND_SMS"), immerFragen = true)
-    val NACHRICHTEN_LESEN = Zugriff("nachrichten_lesen", "Benachrichtigungen vorlesen", "Nur von Apps, die du unter System einzeln einschaltest. Gespeichert wird nichts")
+    val NACHRICHTEN_LESEN = Zugriff("nachrichten_lesen", "Benachrichtigungen vorlesen", "Nur von Apps, die du in den Einstellungen einzeln einschaltest. Gespeichert wird nichts")
 
     val LISTEN = Zugriff("listen", "Listen", "Einkaufsliste und andere Listen. Alles bleibt auf dem Handy")
     val GEDAECHTNIS = Zugriff("gedaechtnis", "Gedächtnis", "Merkt sich, was du mir sagst, und antwortet später daraus. Alles bleibt auf dem Handy")

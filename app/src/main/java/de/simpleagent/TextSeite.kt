@@ -46,7 +46,6 @@ internal object Blatt {
     }
     val recht = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) diktiere() else info = "Ohne Mikrofon kann ich nichts aufschreiben." }
 
-    Kopf("Vorlesen und Diktieren", "Text")
     val hoert = diktat != null
     Row(Modifier.height(IntrinsicSize.Min).padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
         Knopf(if (hoert) "Fertig" else "Diktieren", Modifier.weight(1f).fillMaxHeight(), if (hoert) Gelb else Rot, true) {
@@ -73,13 +72,18 @@ internal object Blatt {
         var sicher by remember(Blatt.text) { mutableStateOf(false) }
         Knopf(if (sicher) "Sicher?" else "Leeren", Modifier.weight(1f).fillMaxHeight(), Rot, sicher, da, true) { if (sicher) { Vorleser.stopp(); Blatt.text = "" } else sicher = true }
     }
+    Titel("Tempo")
+    Wahl(listOf(.8f to "Ruhig", 1f to "Normal", 1.3f to "Flott", 1.7f to "Schnell"), tempo) { tempo = it; e.lesetempo = it }
+    T("Alles läuft auf deinem Handy. In anderen Apps kannst du Text markieren und im Menü „Vorlesen“ wählen oder Text an Simple-Agent teilen.", Grau, 15, Modifier.padding(top = 14.dp))
+}
+
+/** Einkaufsliste, andere Listen und was sich die App merken soll. */
+@Composable internal fun ListenSeite() {
     val m = Speicher.jetzt
     @Composable fun Reihe(t: String, weg: () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, androidx.compose.ui.Alignment.CenterVertically) {
         T(t, Hell, 17, Modifier.weight(1f)); Knopf("Weg", farbe = Grau, eng = true, tu = weg)
     }
     m.listen.forEach { (n, l) -> Titel(n); Karte { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { l.forEach { d -> Reihe(d) { Speicher.aendere { x -> x.copy(listen = (x.listen + (n to x.listen[n].orEmpty() - d)).filterValues { it.isNotEmpty() }) } } } } } }
     if (m.gemerkt.isNotEmpty()) { Titel("Gemerkt"); Karte { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { m.gemerkt.forEach { d -> Reihe(d) { Speicher.aendere { x -> x.copy(gemerkt = x.gemerkt - d) } } } } } }
-    Titel("Tempo")
-    Wahl(listOf(.8f to "Ruhig", 1f to "Normal", 1.3f to "Flott", 1.7f to "Schnell"), tempo) { tempo = it; e.lesetempo = it }
-    T("Alles läuft auf deinem Handy. In anderen Apps kannst du Text markieren und im Menü „Vorlesen“ wählen oder Text an Simple-Agent teilen.", Grau, 15, Modifier.padding(top = 14.dp))
+    if (m.listen.isEmpty() && m.gemerkt.isEmpty()) T("Noch leer. Sag „Setz Milch auf die Einkaufsliste“ oder „Merk dir, dass das Fahrrad im Keller steht“.", Grau, 17)
 }

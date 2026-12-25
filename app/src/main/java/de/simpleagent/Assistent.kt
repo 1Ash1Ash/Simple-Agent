@@ -73,9 +73,11 @@ object Assistent : Umgebung {
     /** Nach der Antwort noch kurz weiterhören, für die nächste Frage. */
     @Volatile var weiter = false
     /** Der Dienst nimmt gerade eine Frage auf. */
-    @Volatile var ohr = false; set(v) { if (field != v) { field = v; zeige() } }
+    @Volatile var ohr = false; set(v) { if (field != v) { field = v; zeige(); leiser() } }
+    /** Das offene Ohr wartet nur auf eine mögliche weitere Frage. Dann bleibt die Musik, wie sie ist. */
+    @Volatile var ohrFolgt = false; set(v) { if (field != v) { field = v; leiser() } }
     /** Der Nutzer spricht gerade. Dann warte ich mit dem Vorlesen. */
-    @Volatile var redest = false
+    @Volatile var redest = false; set(v) { if (field != v) { field = v; leiser() } }
     val wartetAufJa get() = antwort != null
 
     private const val NOCHMAL = "Das war undeutlich. Sag bitte „Einverstanden“ oder „Nein, bitte nicht“."
@@ -88,6 +90,20 @@ object Assistent : Umgebung {
             NotificationChannel(KANAL_DIENST, "Zuhören", NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(KANAL_FRAGE, "Rückfragen", NotificationManager.IMPORTANCE_HIGH),
         ))
+    }
+
+    /** Solange ich zuhöre oder spreche, macht Android die Musik leiser. Podcasts halten kurz an, weil man sonst zwei Stimmen hört. */
+    private val vorrang by lazy {
+        android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS) leise = false }.build()
+    }
+    private var leise = false
+    private fun leiser() = haupt {
+        val soll = e.musikLeiser && (spricht || wartetAufJa || redest || ohr && !ohrFolgt)
+        if (soll == leise) return@haupt
+        val am = ctx.getSystemService(AudioManager::class.java)
+        if (soll) leise = am.requestAudioFocus(vorrang) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED else { leise = false; am.abandonAudioFocusRequest(vorrang) }
     }
 
     private fun haupt(tu: () -> Unit) { ctx.mainExecutor_().execute(tu) }
@@ -115,14 +131,20 @@ object Assistent : Umgebung {
     private val datei get() = File(ctx.filesDir, "verlauf.json")
 
     private fun ladeVerlauf() {
-        verlauf.clear()
+        verlauf.clear(); speichert = false
         runCatching { if (datei.exists()) verlauf.addAll(Eintrag.ausJson(JSONArray(datei.readText())) { zaehler.incrementAndGet() }) }
     }
+    private var speichert = false
     /** Nur im Hauptfaden aufrufen. */
     private fun merke() {
         while (verlauf.size > HOECHSTENS) verlauf.removeAt(verlauf.lastIndex)
-        val t = Eintrag.zuJson(verlauf.toList()).toString(); val f = datei
-        aufraeumen.execute { runCatching { val neu = File(f.path + ".neu"); neu.writeText(t); neu.renameTo(f) } }
+        if (speichert) return
+        // Kurz sammeln: Eine lange Antwort ändert den Verlauf viele Male.
+        speichert = true; val f = datei
+        aufraeumen.schedule({ haupt {
+            speichert = false; val l = verlauf.toList()
+            aufraeumen.execute { runCatching { val neu = File(f.path + ".neu"); neu.writeText(Eintrag.zuJson(l).toString()); neu.renameTo(f) } }
+        } }, 300, TimeUnit.MILLISECONDS)
     }
     private fun aendere(nr: Long, tu: (Eintrag) -> Eintrag) = haupt { val i = verlauf.indexOfFirst { it.nr == nr }; if (i >= 0) { verlauf[i] = tu(verlauf[i]); merke() } }
     fun leereVerlauf() = haupt { verlauf.removeAll { it.stand == Eintrag.Stand.FERTIG }; merke() }
@@ -131,7 +153,7 @@ object Assistent : Umgebung {
     // ---------- Fragen ----------
 
     /** Nimmt eine Frage, die noch wartet, wieder aus der Liste. */
-    fun verwirf(nr: Long) = haupt { verlauf.removeAll { it.nr == nr && it.stand == Eintrag.Stand.WARTET }; weg.add(nr) }
+    fun verwirf(nr: Long) = haupt { if (verlauf.removeAll { it.nr == nr && it.stand == Eintrag.Stand.WARTET }) weg.add(nr) }
     private val weg = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     /**
@@ -153,7 +175,7 @@ object Assistent : Umgebung {
                 // Der erste Satz einer langen Antwort klingt schon, während das Modell den nächsten schreibt.
                 teile += s; aendere(nr) { it.copy(er = teile.joinToString(" ")) }
                 if (laut) mund.execute { sag(s) }
-            }.antworte(satz, davor) } catch (f: Exception) {
+            }.antworte(satz, davor) } catch (f: Throwable) { // Auch wenn der Arbeitsspeicher nicht reicht: Die nächste Frage muss noch gehen.
                 android.util.Log.e("SimpleAgent", "Befehl gescheitert", f); Antwort("Das hat leider nicht geklappt.")
             }
             val pfad = (a.wege.joinToString(" + ") { it.text } + " · " + "%.1f s".format(java.util.Locale.GERMAN, (System.nanoTime() - beginn - gewartet) / 1e9)).removePrefix(" · ")
@@ -183,13 +205,13 @@ object Assistent : Umgebung {
     }
 
     /** Die Stimme braucht zum Laden einige Sekunden. Besser vor der ersten Antwort als mittendrin. */
-    fun stimmeBereit() { mund.execute { try { Stimme.bereite(ctx) } catch (f: Exception) { android.util.Log.e("SimpleAgent", "Stimme", f) } } }
+    fun stimmeBereit() { mund.execute { try { Stimme.bereite(ctx) } catch (f: Throwable) { android.util.Log.e("SimpleAgent", "Stimme", f) } } }
 
     private fun spaeterEntladen() { entladen?.cancel(false); entladen = aufraeumen.schedule({ vorab.execute { HandyModell.entlade() } }, 5, TimeUnit.MINUTES) }
 
     /** Lädt das Handy-Modell, sobald jemand ruft. Bis der Satz zu Ende ist, ist es meist schon bereit. */
     fun bereite() {
-        if (e.helfer == HelferArt.CLOUD && stufe(Zugriffe.CLOUD) == Stufe.ERLAUBT) vorab.execute { CloudHelfer(e.cloudSchluessel, e.cloudModell).bereite() }
+        if (e.helfer == HelferArt.CLOUD && stufe(Zugriffe.CLOUD) == Stufe.ERLAUBT) vorab.execute { try { CloudHelfer(e.cloudSchluessel, e.cloudModell).bereite() } catch (f: Throwable) { android.util.Log.e("SimpleAgent", "Verbinden", f) } }
         if (e.helfer != HelferArt.HANDY) return
         vorab.execute { try { HandyHelfer(ctx).bereite() } catch (f: Throwable) { android.util.Log.e("SimpleAgent", "Vorladen", f) } }
         spaeterEntladen()
@@ -200,8 +222,8 @@ object Assistent : Umgebung {
         if (t.isBlank()) return
         val bis = System.currentTimeMillis() + 12_000
         while (redest && System.currentTimeMillis() < bis) Thread.sleep(50)
-        spricht = true; zeige()
-        try { Stimme.sprich(ctx, t) } catch (f: Exception) { android.util.Log.e("SimpleAgent", "Stimme", f) } finally { spricht = false; zeige() }
+        spricht = true; zeige(); leiser()
+        try { Stimme.sprich(ctx, t) } catch (f: Throwable) { android.util.Log.e("SimpleAgent", "Stimme", f) } finally { spricht = false; zeige(); leiser() }
     }
 
     /** Zweimal kurz: Erledigt. */
@@ -226,7 +248,15 @@ object Assistent : Umgebung {
     fun appAuswahl(a: AppArt) = aktionen.auswahl(a)
     override fun eigeneApps() = aktionen.eigeneApps()
     override fun planeEigene(app: EigeneApp, b: EigenerBefehl, text: String) = aktionen.planeEigene(app, b, text)
-    override fun sofort(satz: String) = Sofort.antwort(satz, java.time.LocalDateTime.now()) {
+    private val nochmal = Regex("(?:wiederhol(?:e|en)?|sag)(?: mir)? (?:das|die antwort|deine antwort)(?: noch ?mal| noch einmal)?|(?:was|wie) (?:hast du (?:gerade |eben )?gesagt|bitte)|noch ?mal(?: bitte)?|noch einmal")
+    private val ruhe = Regex("(?:hör|höre) (?:jetzt )?(?:auf zuzuhören|nicht mehr zu|auf zu lauschen)|(?:schalt|schalte|mach) (?:dich|das zuhören|das mikrofon|das mikro) (?:aus|ab)|(?:zuhören|mikrofon) (?:aus|ausschalten)")
+    override fun sofort(satz: String): String? {
+        val t = de.simpleagent.kern.Regeln.glatt(satz)
+        if (nochmal.matches(t)) return verlauf.toList().firstOrNull { it.stand == Eintrag.Stand.FERTIG && it.ich != "System" && !it.geheim }?.er ?: "Ich habe noch nichts gesagt."
+        if (ruhe.matches(t)) { e.sollHoeren = false; ctx.stopService(Intent(ctx, Dienst::class.java)); return "Ich höre nicht mehr zu. Einschalten kannst du mich in der App." }
+        return auskunft(satz)
+    }
+    private fun auskunft(satz: String) = Sofort.antwort(satz, java.time.LocalDateTime.now()) {
         ctx.getSystemService(android.os.BatteryManager::class.java)?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
     }
     override fun eigeneBefehle() = e.saetze
@@ -257,14 +287,14 @@ object Assistent : Umgebung {
         try {
             // Ein einzelnes „Ja“ geht in der Spracherkennung oft unter, „Einverstanden“ kommt meist an.
             for (gesagt in listOf("$text Einverstanden?", NOCHMAL, NOCHMAL)) {
-                val f = CompletableFuture<Boolean?>(); antwort = f
+                val f = CompletableFuture<Boolean?>(); antwort = f; leiser()
                 if (Dienst.laeuft) mund.submit { redest = false; sag(gesagt) }.get()
                 zeige()
                 f.get(20, TimeUnit.SECONDS)?.let { return it }
             }
             return false
         } catch (_: TimeoutException) { return false } finally {
-            gewartet += System.nanoTime() - seit; antwort = null; nm.cancel(2); haupt { offeneFrage = null }; zeige()
+            gewartet += System.nanoTime() - seit; antwort = null; nm.cancel(2); haupt { offeneFrage = null }; zeige(); leiser()
         }
     }
 }

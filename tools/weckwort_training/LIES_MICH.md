@@ -33,3 +33,16 @@ Für das eingebaute Modell kam eine zweite Runde Clips derselben Stimmen dazu. 3
 
 Fehlalarme in 2,6 Stunden echter Rede: 4,2 je Stunde ohne, 3,1 mit 2b. Alle Rufe stammen von künstlichen Stimmen.
 „Ja“ fiel durch und wird in der App nicht benutzt.
+
+## Einsprechen
+
+`6a_ton_dafuer.py` und `6_einsprechen.py` messen, was das Einsprechen bringt: sechs Rufe einer Stimme als Muster, geprüft mit den übrigen Rufen derselben Stimme, ähnlichen Wörtern und 2,6 Stunden fremder Sprache.
+
+| Stimme (künstlich, nicht im Training) | gut | Bluetooth | dumpf | Lärm | Bluetooth + Lärm | Fehlalarme |
+|---|---|---|---|---|---|---|
+| kerstin, vorher | 62 % | 65 % | 77 % | 57 % | 52 % | 3,1/h |
+| kerstin, eingesprochen | 94 % | 97 % | 86 % | 87 % | 83 % | 3,1/h |
+| eva, vorher | 80 % | 83 % | 81 % | 82 % | 67 % | 3,1/h |
+| eva, eingesprochen | 96 % | 95 % | 90 % | 84 % | 75 % | 3,1/h |
+
+Im Lärm eingesprochen steigen die Fehlalarme auf bis zu 4,1/h. Stimmen, die schon gut erkannt wurden, ändern sich kaum.

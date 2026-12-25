@@ -128,7 +128,7 @@ class HandyHelfer(private val ctx: Context) : Helfer {
     fun bereite() { if (HandyModell.da(ctx, wahl)) HandyModell.waermeVor(ctx, wahl, listOf(befehle, reden)) }
 
     override fun hilf(satz: String, apps: List<EigeneApp>, stueck: (String) -> Unit): Hilfe {
-        if (!HandyModell.da(ctx, wahl)) throw Hinweis("Das Handy-Modell „${wahl.titel}“ ist noch nicht geladen. Das geht in der App unter KI.")
+        if (!HandyModell.da(ctx, wahl)) throw Hinweis("Das Handy-Modell „${wahl.titel}“ ist noch nicht geladen. Das geht in der App unter Einstellungen, KI.")
         val sauber = satz.replace("<|", "< |")
         try {
             val befehl = Befehl.ausJson(HandyModell.antworte(ctx, wahl, befehle, zug("user", sauber.lowercase()) + "<|im_start|>assistant\n$STILL", lies("befehl.gbnf"), 120))

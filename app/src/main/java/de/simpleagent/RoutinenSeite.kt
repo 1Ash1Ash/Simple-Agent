@@ -14,13 +14,12 @@ import de.simpleagent.kern.Zeit
 
 private val TAGE = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 
-/** Sätze nach Uhrzeit, unten auf der Seite "Befehle". */
+/** Sätze nach Uhrzeit, auf der Seite "Routinen". */
 @Composable internal fun RoutinenKarten() {
     val ctx = LocalContext.current; val e = Assistent.e
     var alle by remember { mutableStateOf(e.routinen) }
     var satz by remember { mutableStateOf("") }; var uhr by remember { mutableStateOf("") }; var tage by remember { mutableStateOf((1..7).toSet()) }; var fehler by remember { mutableStateOf<String?>(null) }
     fun setze(l: List<Routine>) { alle = l.sortedBy { it.uhr }; e.routinen = alle; Routinen.stelle(ctx.applicationContext) }
-    Titel("Routinen")
     Karte {
         T("Läuft von allein zu einer Uhrzeit, als hättest du es gesagt. Auch deine eigenen Befehle gehen, zum Beispiel „Guten Morgen“.", Grau, 15, Modifier.padding(bottom = 8.dp))
         Feld(satz, "z. B. Wie wird das Wetter?") { satz = it }; Spacer(Modifier.height(8.dp)); Feld(uhr, "z. B. 7:30") { uhr = it }
@@ -43,7 +42,6 @@ private val TAGE = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
     val e = Assistent.e; var alle by remember { mutableStateOf(e.playlists) }
     var name by remember { mutableStateOf("") }; var link by remember { mutableStateOf("") }; var fehler by remember { mutableStateOf<String?>(null) }
     fun setze(m: Map<String, String>) { alle = m; e.playlists = m }
-    Titel("Playlists")
     Karte {
         T("Damit „Spiel Playlist Sommer“ genau deine startet: In der Musik-App auf Teilen, Link kopieren, hier einfügen. „Spiel meine Lieblingssongs“ geht bei Spotify ohne Link.", Grau, 15, Modifier.padding(bottom = 8.dp))
         Feld(name, "Name, z. B. Sommer") { name = it }; Spacer(Modifier.height(8.dp)); Feld(link, "Link zur Playlist") { link = it }
@@ -59,7 +57,6 @@ private val TAGE = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 /** Welche Apps vorgelesen werden dürfen. */
 @Composable internal fun VorleseKarte(oeffne: (Intent) -> Unit) = Karte {
     val ctx = LocalContext.current; val e = Assistent.e
-    T("Benachrichtigungen vorlesen", Hell, 18, fett = true)
     if (!Lauscher.erlaubt(ctx)) {
         T("„Lies meine Nachrichten vor“ braucht zusätzlich eine Erlaubnis von Android. Ist sie ausgegraut, tippe in den App-Einstellungen oben rechts auf „Eingeschränkte Einstellungen zulassen“.", Grau, 15)
         Knopf("Erlauben", Modifier.padding(top = 10.dp)) { oeffne(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }

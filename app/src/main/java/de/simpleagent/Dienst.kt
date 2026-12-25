@@ -63,7 +63,7 @@ class Dienst : Service() {
             val wort = Weckwort(Assistent.e.weckwort)
             val datei = Assistent.e.weckwortDatei?.let { datei(this) }
             // Ohne eigene Datei ist das Modell nur eine Hilfe: Lädt es nicht, hört die Spracherkennung allein zu.
-            val m = try { WeckwortModell(this, datei, Assistent.e.weckwortAb, Assistent.e.weckwortBreite) } catch (f: Throwable) {
+            val m = try { WeckwortModell(this, datei, Assistent.e.weckwortAb, Assistent.e.weckwortBreite, if (datei == null) Einsprechen.lies(this) else null) } catch (f: Throwable) {
                 if (datei != null) throw IllegalStateException("Die Weckwort-Datei lässt sich nicht laden")
                 android.util.Log.e("SimpleAgent", "Wort-Modell", f); null
             }
@@ -84,8 +84,8 @@ class Dienst : Service() {
                 !Assistent.wartetAufJa && !Assistent.beschaeftigt && !Assistent.nachhaken && !Assistent.weiter
 
             fun ruhig() { vad.reset(); vad.clear(); vorlauf.clear(); if (aktiv) satz.ende(); aktiv = false; m?.vergiss(); nein = 0f }
-            fun gerufen() { gerufenBis = System.currentTimeMillis() + 7000; ohneRuf = false; zweifel = false; Assistent.zweifel = false; Assistent.ohr = true; Assistent.piep(); Assistent.bereite(); Obenauf.zeige() }
-            fun naechste() { gerufenBis = System.currentTimeMillis() + NAECHSTE; ohneRuf = true; Assistent.ohr = true }
+            fun gerufen() { gerufenBis = System.currentTimeMillis() + 7000; ohneRuf = false; zweifel = false; Assistent.zweifel = false; Assistent.ohrFolgt = false; Assistent.ohr = true; Assistent.piep(); Assistent.bereite(); Obenauf.zeige() }
+            fun naechste() { gerufenBis = System.currentTimeMillis() + NAECHSTE; ohneRuf = true; Assistent.ohrFolgt = true; Assistent.ohr = true }
             // Unsicher, ob ich gemeint war. Ich höre zu, führe aber nur aus, was ohne KI eindeutig ein Befehl ist.
             fun vielleicht() { naechste(); zweifel = true; Assistent.zweifel = true; if (Mikrofone.jetzt != "Handy") Assistent.piep(); Obenauf.zeige() }
             fun ohrZu() { gerufenBis = 0; ohneRuf = false; zweifel = false; Assistent.zweifel = false; Assistent.ohr = false; if (!aktiv) Assistent.mitschrift = "" }
@@ -142,6 +142,7 @@ class Dienst : Service() {
                 // Die eigene Stimme nicht mithören.
                 if (Assistent.spricht) { if (!taub) { taub = true; ruhig() }; ohrZu(); Assistent.redest = false; continue }
                 taub = false
+                if (Einsprechen.neu) { Einsprechen.neu = false; if (datei == null) m?.setzeMuster(Einsprechen.lies(this) ?: FloatArray(0)) }
                 if (Assistent.ohr || Assistent.wartetAufJa) Assistent.pegel = pegel(a)
                 if (ruf || Assistent.nachhaken) { ruf = false; Assistent.nachhaken = false; Assistent.weiter = false; ruhig(); gerufen(); continue }
                 if (Assistent.weiter) { Assistent.weiter = false; if (gerufenBis == 0L && !aktiv && !Assistent.wartetAufJa) naechste() }
@@ -156,9 +157,9 @@ class Dienst : Service() {
                     if (datei != null && w.eigenes >= 0.5f) { ruheBis = System.currentTimeMillis() + 1500; ruhig(); gerufen() }
                     // Die Spracherkennung läuft schon mit und kennt den Rest des Satzes. Sie erfährt nur, wo er anfängt.
                     // Nur am Satzanfang: Mitten im Gespräch ist „Computer“ kein Ruf.
-                    else if (eingebaut && w.computer >= COMPUTER_AB && (!aktiv || satz.sekunden < 2.5f)) {
+                    else if (eingebaut && w.ruf && (!aktiv || satz.sekunden < 2.5f)) {
                         ruheBis = System.currentTimeMillis() + 1500
-                        if (aktiv) { satz.rufHier(); Assistent.ohr = true; Assistent.bereite(); Obenauf.zeige() } else { ruhig(); gerufen() }
+                        if (aktiv) { satz.rufHier(); Assistent.ohrFolgt = false; Assistent.ohr = true; Assistent.bereite(); Obenauf.zeige() } else { ruhig(); gerufen() }
                     }
                 }
                 if (wartet && gerufenBis != 0L) continue
@@ -189,7 +190,7 @@ class Dienst : Service() {
                 ruhe = if (sprache) 0 else ruhe + 1
                 if (!sprache && Hoeren.VAD_STILLE + ruhe * Mikrofon.STUECK / Hoeren.RATE.toDouble() >= pause) fertig(satz.ende())
             }
-        } catch (f: Exception) {
+        } catch (f: Throwable) {
             android.util.Log.e("SimpleAgent", "Zuhören", f)
             if (an) Assistent.fehler("Zuhören beendet: ${f.message}")
             stopSelf()
@@ -205,9 +206,7 @@ class Dienst : Service() {
     companion object {
         const val STOPP = "stopp"
         const val RUF = "ruf"
-        // Gemessen mit tools/weckwort_training
-        const val COMPUTER_AB = 0.9f
-        /** Zwischen diesem Wert und [COMPUTER_AB] frage ich nach: rettet bei Lärm etwa jeden zehnten Ruf. */
+        /** Zwischen diesem Wert und dem sicheren Ruf ([WeckwortModell.Werte.ruf]) frage ich nach: rettet bei Lärm etwa jeden zehnten Ruf. */
         const val VIELLEICHT_AB = 0.5f
         /** So lange darf die nächste Frage ohne Weckwort kommen. */
         const val NAECHSTE = 5000L
