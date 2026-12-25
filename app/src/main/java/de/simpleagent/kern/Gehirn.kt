@@ -10,7 +10,9 @@ class Hinweis(text: String) : Exception(text) { val text get() = message!! }
 class Nachfrage(val frage: String, val bau: (String) -> Befehl?)
 
 /** [offen] gesetzt: Der nächste Satz ist wahrscheinlich die Antwort darauf. */
-class Antwort(val text: String, val offen: Nachfrage? = null, val wege: List<Weg> = emptyList(), val art: AntwortArt = AntwortArt.AUSKUNFT)
+class Antwort(val text: String, val offen: Nachfrage? = null, val wege: List<Weg> = emptyList(), val art: AntwortArt = AntwortArt.AUSKUNFT,
+    /** Enthält fremde Nachrichten und gehört nicht in den Verlauf. */
+    val geheim: Boolean = false)
 
 /** Muss man die Antwort hören? Alles Unklare, jeder Fehler und jede Frage ist eine [AUSKUNFT]. */
 enum class AntwortArt {
@@ -63,16 +65,17 @@ class Gehirn(private val u: Umgebung, private val stueck: (String) -> Unit = {})
 
     private val wege = LinkedHashSet<Weg>()
     /** Bestätigungen gelungener Aktionen, in der Reihenfolge der Antwort. */
+    private var geheim = false
     private val erledigt = mutableListOf<Pair<String, AntwortArt>>()
 
     fun verarbeite(satz: String): String = antworte(satz).text
 
     fun antworte(satz: String, offen: Nachfrage? = null): Antwort {
-        wege.clear(); erledigt.clear()
+        wege.clear(); erledigt.clear(); geheim = false
         val a = versuche(satz, offen)
         return Antwort(a.text, a.offen, wege.ifEmpty { setOf(if (a.offen != null || offen != null) Weg.NACHFRAGE else Weg.KEINER) }.toList(),
             // Nur wenn die Antwort aus nichts als Bestätigungen besteht.
-            if (erledigt.isNotEmpty() && a.text == erledigt.joinToString(" ") { it.first }) erledigt.maxOf { it.second } else AntwortArt.AUSKUNFT)
+            if (erledigt.isNotEmpty() && a.text == erledigt.joinToString(" ") { it.first }) erledigt.maxOf { it.second } else AntwortArt.AUSKUNFT, geheim)
     }
 
     private fun versuche(satz: String, offen: Nachfrage?): Antwort = try {
@@ -160,7 +163,8 @@ class Gehirn(private val u: Umgebung, private val stueck: (String) -> Unit = {})
 
     private fun ausfuehren(p: Plan, stufe: Stufe, art: AntwortArt = AntwortArt.AUSKUNFT): String {
         if (stufe == Stufe.AUS) return gesperrt(p.zugriff)
-        if (stufe == Stufe.FRAGEN && !u.frage(p.frage + "?")) return "Okay, ich lasse es."
+        if ((stufe == Stufe.FRAGEN || p.zugriff.immerFragen) && !u.frage(p.frage + "?")) return "Okay, ich lasse es."
+        if (p.zugriff == Zugriffe.NACHRICHTEN_LESEN) geheim = true
         // Misslingt etwas, wirft [Plan.tu] einen Hinweis und kommt hier nicht an.
         return p.tu().also { t -> (if (t == ERLEDIGT) AntwortArt.ERLEDIGT else art).let { if (it != AntwortArt.AUSKUNFT) erledigt += t to it } }
     }
@@ -170,8 +174,8 @@ class Gehirn(private val u: Umgebung, private val stueck: (String) -> Unit = {})
     companion object {
         const val MAX_SCHRITTE = 5
         const val ERLEDIGT = "Erledigt."
-        private val LEICHT = setOf("app_oeffnen", "lampe", "lautstaerke", "musik", "navigation", "wecker_zeigen", "timer_zeigen")
-        private val WICHTIG = setOf("liste_dazu", "liste_weg", "liste_leeren", "merken", "vergessen", "wecker", "timer", "termin_neu", "wecker_aus", "timer_aus")
+        private val LEICHT = setOf("anrufen", "app_oeffnen", "lampe", "lautstaerke", "musik", "navigation", "wecker_zeigen", "timer_zeigen")
+        private val WICHTIG = setOf("nachricht", "liste_dazu", "liste_weg", "liste_leeren", "merken", "vergessen", "wecker", "timer", "termin_neu", "wecker_aus", "timer_aus")
         private val EINWORT = setOf("lauter", "leiser", "stumm", "musik")
         fun kennung(a: EigeneApp, b: EigenerBefehl) = "${a.paket}/${b.name}"
 

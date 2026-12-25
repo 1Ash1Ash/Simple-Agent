@@ -12,6 +12,7 @@ data class Befehl(val aktion: String, val zeit: String = "", val text: String = 
             "timer", "wecker", "termin_neu", "termine_lesen", "app_oeffnen",
             "lampe", "lautstaerke", "musik", "navigation", "wetter", "wecker_aus", "timer_aus", "wecker_zeigen", "timer_zeigen",
             "liste_dazu", "liste_weg", "liste_lesen", "liste_leeren", "merken", "erinnern", "vergessen",
+            "anrufen", "nachricht", "nachrichten_lesen",
         )
 
         fun ausJson(o: JSONObject) = Befehl(

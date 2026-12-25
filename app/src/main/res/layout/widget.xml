@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_grund"
+    android:contentDescription="@string/sprechen"
+    android:gravity="center"
+    android:orientation="horizontal"
+    android:padding="8dp">
+    <ImageView android:layout_width="28dp" android:layout_height="28dp" android:importantForAccessibility="no" android:src="@drawable/ic_mic" android:tint="#FFE81F" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:letterSpacing="0.1" android:maxLines="1" android:text="@string/sprechen" android:textAllCaps="true" android:textColor="#FFE81F" android:textSize="17sp" android:textStyle="bold" />
+</LinearLayout>

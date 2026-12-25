@@ -3,7 +3,9 @@ package de.simpleagent.kern
 enum class Stufe(val name_: String) { AUS("Aus"), FRAGEN("Fragen"), ERLAUBT("Erlaubt") }
 
 /** Eine einzeln freigebbare Fähigkeit. [id] ist zugleich der Speicherschlüssel. */
-data class Zugriff(val id: String, val name: String, val erklaerung: String, val systemrechte: List<String> = emptyList())
+data class Zugriff(val id: String, val name: String, val erklaerung: String, val systemrechte: List<String> = emptyList(),
+    /** Zu heikel für "Erlaubt": wird immer bestätigt. */
+    val immerFragen: Boolean = false)
 
 object Zugriffe {
     val WECKER = Zugriff("wecker", "Wecker und Timer", "Stellt Wecker und Timer in deiner Uhr-App")
@@ -20,13 +22,18 @@ object Zugriffe {
 
     val WETTER = Zugriff("wetter", "Wetter", "Fragt den Deutschen Wetterdienst (Bright Sky). Gesendet wird nur der Ort, den du nennst oder einträgst, nie dein Standort")
 
+    val ANRUFEN = Zugriff("anrufen", "Anrufen", "Ruft Kontakte an. Jeder Anruf wird bestätigt", listOf("android.permission.READ_CONTACTS", "android.permission.CALL_PHONE"), immerFragen = true)
+    val NACHRICHT_SENDEN = Zugriff("nachricht_senden", "Nachrichten senden", "Schickt SMS und bereitet WhatsApp vor. Jede Nachricht wird vorgelesen und bestätigt. SMS können Geld kosten",
+        listOf("android.permission.READ_CONTACTS", "android.permission.SEND_SMS"), immerFragen = true)
+    val NACHRICHTEN_LESEN = Zugriff("nachrichten_lesen", "Benachrichtigungen vorlesen", "Nur von Apps, die du unter System einzeln einschaltest. Gespeichert wird nichts")
+
     val LISTEN = Zugriff("listen", "Listen", "Einkaufsliste und andere Listen. Alles bleibt auf dem Handy")
     val GEDAECHTNIS = Zugriff("gedaechtnis", "Gedächtnis", "Merkt sich, was du mir sagst, und antwortet später daraus. Alles bleibt auf dem Handy")
 
     val LINKS = Zugriff("links", "Links öffnen", "Für deine eigenen Befehle: öffnet die Adresse, die du eingetragen hast")
     val WEB = Zugriff("web", "Web-Aufrufe", "Für deine eigenen Befehle: ruft eine Adresse im Hintergrund auf, z. B. fürs Smart Home")
 
-    val FEST = listOf(WECKER, KALENDER_LESEN, KALENDER_SCHREIBEN, APPS, LAMPE, LAUTSTAERKE, MUSIK, NAVIGATION, WETTER, LISTEN, GEDAECHTNIS, LINKS, WEB, CLOUD)
+    val FEST = listOf(WECKER, KALENDER_LESEN, KALENDER_SCHREIBEN, APPS, LAMPE, LAUTSTAERKE, MUSIK, NAVIGATION, WETTER, ANRUFEN, NACHRICHT_SENDEN, NACHRICHTEN_LESEN, LISTEN, GEDAECHTNIS, LINKS, WEB, CLOUD)
 
     fun fuer(aktion: String): Zugriff? = when (aktion) {
         "timer", "wecker", "wecker_aus", "timer_aus", "wecker_zeigen", "timer_zeigen" -> WECKER
@@ -38,6 +45,9 @@ object Zugriffe {
         "musik" -> MUSIK
         "navigation" -> NAVIGATION
         "wetter" -> WETTER
+        "anrufen" -> ANRUFEN
+        "nachricht" -> NACHRICHT_SENDEN
+        "nachrichten_lesen" -> NACHRICHTEN_LESEN
         "liste_dazu", "liste_weg", "liste_lesen", "liste_leeren" -> LISTEN
         "merken", "erinnern", "vergessen" -> GEDAECHTNIS
         else -> null

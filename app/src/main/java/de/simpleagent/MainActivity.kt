@@ -135,6 +135,9 @@ private val Bilder = mapOf(
     "musik" to "M9,18V5l11,-2v13M9,18a3,2.5 0 1,1 -6,0a3,2.5 0 1,1 6,0M20,16a3,2.5 0 1,1 -6,0a3,2.5 0 1,1 6,0",
     "navigation" to "M12,2L20,21L12,17L4,21z",
     "wetter" to "M7,18a4,4 0 0,1 0,-8a5.5,5.5 0 0,1 10.5,1.5a3.3,3.3 0 0,1 0,6.5zM16,3v2M21,8h-2M20,4l-1.5,1.5",
+    "anrufen" to "M6,3l4,1l1,5l-2.5,1.5a11,11 0 0,0 5,5l1.5,-2.5l5,1l1,4a2,2 0 0,1 -2,2a16,16 0 0,1 -15,-15a2,2 0 0,1 2,-2z",
+    "nachricht_senden" to "M3,5h18v12h-10l-5,4v-4H3zM8,11h8",
+    "nachrichten_lesen" to "M6,17V11a6,6 0 0,1 12,0v6l2,2H4zM10,21h4",
     "listen" to "M9,6h11M9,12h11M9,18h11M4,5l1,1l2,-2M4,11l1,1l2,-2M4,17l1,1l2,-2",
     "gedaechtnis" to "M12,21v-18M12,5a3.5,3.5 0 0,0 -6.5,1.5a3.5,3.5 0 0,0 -1,6.5a3.5,3.5 0 0,0 3,6a3,3 0 0,0 4.5,-1M12,5a3.5,3.5 0 0,1 6.5,1.5a3.5,3.5 0 0,1 1,6.5a3.5,3.5 0 0,1 -3,6a3,3 0 0,1 -4.5,-1",
     "links" to "M10,14l4,-4M8,11l-3,3a3.5,3.5 0 0,0 5,5l3,-3M16,13l3,-3a3.5,3.5 0 0,0 -5,-5l-3,3",
@@ -150,14 +153,14 @@ private val Stecker = androidx.compose.ui.graphics.vector.PathParser().parsePath
     withTransform({ translate(size.width * .22f, size.height * .22f); scale(g, g, Offset.Zero) }) { drawPath(Bilder[id] ?: Stecker, farbe, style = Stroke(1.7f)) }
 }
 
-@Composable private fun Schalter(an: Boolean, name: String, erkl: String, tu: (Boolean) -> Unit) = Row(
+@Composable internal fun Schalter(an: Boolean, name: String, erkl: String, tu: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().toggleable(an, role = Role.Switch, onValueChange = tu).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).padding(end = 12.dp)) { T(name, Hell, 18, fett = true); T(erkl, Grau, 15) }
     Box(Modifier.size(50.dp, 26.dp).background(if (an) Cyan.copy(alpha = .2f) else Tief).border(1.dp, if (an) Cyan else Grau).padding(4.dp), if (an) Alignment.CenterEnd else Alignment.CenterStart) {
         Box(Modifier.size(18.dp).background(if (an) Cyan else Grau)) }
 }
 
-@Composable private fun Feld(wert: String, hinweis: String, m: Modifier = Modifier, geheim: Boolean = false, fertig: (() -> Unit)? = null, neu: (String) -> Unit) = BasicTextField(
+@Composable internal fun Feld(wert: String, hinweis: String, m: Modifier = Modifier, geheim: Boolean = false, fertig: (() -> Unit)? = null, neu: (String) -> Unit) = BasicTextField(
     wert, neu, m.fillMaxWidth(), textStyle = TextStyle(Hell, 17.sp, fontFamily = Schrift), singleLine = true, cursorBrush = SolidColor(Rot),
     visualTransformation = if (geheim) PasswordVisualTransformation() else VisualTransformation.None,
     keyboardOptions = KeyboardOptions(imeAction = if (fertig != null) ImeAction.Send else ImeAction.Done, autoCorrectEnabled = !geheim),
@@ -339,7 +342,7 @@ private val TAG = java.time.format.DateTimeFormatter.ofPattern("d.M. HH:mm")
                 Zeichen(z.id, f)
                 Column { T(z.name, Hell, 18, fett = true); T(z.erklaerung, Grau, 15) }
             }
-            Wahl(Stufe.entries.map { it to it.name_ }, s, { if (it == Stufe.AUS) Grau else if (it == Stufe.FRAGEN) Gelb else Cyan }) { n ->
+            Wahl(Stufe.entries.filter { it != Stufe.ERLAUBT || !z.immerFragen }.map { it to it.name_ }, s, { if (it == Stufe.AUS) Grau else if (it == Stufe.FRAGEN) Gelb else Cyan }) { n ->
                 val fehlt = z.systemrechte.filter { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
                 if (n != Stufe.AUS && fehlt.isNotEmpty()) { offen = z to n; recht.launch(fehlt.toTypedArray()) } else { e.setze(z, n); s = n }
             }
@@ -400,6 +403,7 @@ private val TAG = java.time.format.DateTimeFormatter.ofPattern("d.M. HH:mm")
             }
         }
     }
+    RoutinenKarten()
 }
 
 /** Laufende Downloads überleben den Seitenwechsel. */
@@ -585,6 +589,8 @@ internal fun java.io.InputStream.readNBytes_(max: Int): ByteArray {
         T("Gefunden: " + Mikrofone.alle(ctx).joinToString().ifEmpty { "Handy" }, Cyan, 14, Modifier.padding(top = 10.dp), mono = true)
         Mikrofone.jetzt?.let { T("Hört gerade: $it", Gelb, 14, Modifier.padding(top = 4.dp), mono = true) }
     }
+    Titel("Nachrichten")
+    VorleseKarte { oeffne(it) }
     Titel("Schnell rufen")
     Karte {
         T("Assistent des Handys", Hell, 18, fett = true)

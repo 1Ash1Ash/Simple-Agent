@@ -190,6 +190,34 @@ class GehirnTest {
         assertEquals(0, m.suche("Wo ist mein Auto?").size); assertEquals(0, m.suche("Was ist das?").size)
         assertEquals(m, Merker.ausJson(m.zuJson()))
     }
+    @Test fun anrufenUndSchreiben() {
+        fun r(s: String) = Regeln.finde(s)
+        for (s in listOf("Ruf Mama an", "Mama anrufen")) assertEquals(s, Befehl("anrufen", text = "mama"), r(s)?.copy(text = r(s)!!.text.lowercase()))
+        assertEquals(Befehl("nachricht", text = "Ich komme später", wert = "Mama"), r("Schreib Mama, dass ich später komme"))
+        assertEquals(Befehl("nachricht", text = "Das Essen ist fertig", wert = "Tom|whatsapp"), r("Schreib Tom per WhatsApp, dass das Essen fertig ist"))
+        assertEquals(Befehl("nachricht", text = "Ich bin gut angekommen", wert = "Anna Schmidt"), r("Schick eine SMS an Anna Schmidt, dass ich gut angekommen bin"))
+        assertEquals("Was soll ich schreiben?", Regeln.nachfrage("Schreib Mama eine Nachricht")?.frage)
+        for (s in listOf("Lies meine Nachrichten vor", "Habe ich neue Nachrichten?", "Lies mir die neuen Benachrichtigungen vor")) assertEquals(s, "nachrichten_lesen", r(s)?.aktion)
+        for (s in listOf("Schreib mir für Freitag um 15 Uhr Zahnarzt in den Kalender", "Sag mir, dass du mich magst", "Schreib ein Gedicht")) assertNotEquals(s, "nachricht", r(s)?.aktion)
+        for (s in listOf("Erinnere mich morgen um acht Mama anrufen", "Neuer Termin morgen um acht Mama anrufen", "Wähle ein Lied aus", "Wann soll ich Mama anrufen", "Ich muss noch Mama anrufen")) assertNotEquals(s, "anrufen", r(s)?.aktion)
+        // Auch eine alte oder gefälschte Einstellung macht Anrufe nicht frei.
+        val u = Test_(mapOf(Zugriffe.ANRUFEN to Stufe.ERLAUBT, Zugriffe.NACHRICHT_SENDEN to Stufe.ERLAUBT, Zugriffe.NACHRICHTEN_LESEN to Stufe.ERLAUBT), ja = false)
+        Gehirn(u).verarbeite("Ruf Mama an"); Gehirn(u).verarbeite("Schreib Mama, dass ich später komme"); assertEquals(2, u.gefragt.size); assertTrue(u.getan.isEmpty())
+        val g = Gehirn(u).antworte("Lies meine Nachrichten vor"); assertTrue(g.geheim)
+        assertFalse("geheim" in Eintrag.zuJson(listOf(Eintrag(1, LocalDateTime.now(), "lies", "geheim", geheim = true))).toString())
+        assertFalse(Gehirn(u).antworte("Wie spät ist es").geheim)
+        val k = listOf(Kontakt("Mama", "1"), Kontakt("Stephan Meyer", "2"), Kontakt("Stephan Meyer", "3", mobil = true), Kontakt("Anna Alt", "4"), Kontakt("Anna Neu", "5"))
+        assertEquals("1", Kontakte.finde("meine Mama", k).nummer); assertEquals("3", Kontakte.finde("Stefan Maier", k + Kontakt("Eva", "9")).nummer)
+        for (n in listOf("Anna", "Papa")) assertTrue(n, runCatching { Kontakte.finde(n, k) }.exceptionOrNull() is Hinweis)
+        assertEquals("491701", Kontakte.international("0170 1")); assertEquals("431", Kontakte.international("+43 1"))
+    }
+    @Test fun routinenKommenZurRechtenZeit() {
+        val fr = LocalDateTime.of(2026, 12, 25, 7, 0); val r = Routine(java.time.LocalTime.of(7, 0), setOf(1, 5), "wetter")
+        assertEquals(fr, r.naechste(fr.minusMinutes(1))); assertEquals(fr.plusDays(3), r.naechste(fr)); assertNull(r.copy(an = false).naechste(fr))
+        assertEquals(listOf(r), Routinen.faellig(listOf(r, r.copy(uhr = java.time.LocalTime.of(8, 0))), fr, fr.plusSeconds(3)))
+        assertTrue(Routinen.faellig(listOf(r), fr, fr.plusHours(2)).isEmpty())
+        assertEquals(listOf(r), Routine.ausJson(Routine.zuJson(listOf(r))))
+    }
     @Test fun headsetGehtVor() {
         val (b, k, h) = Mikrofone.Art.entries; val auto = MikrofonWahl.AUTO
         assertEquals(listOf(b, h), Mikrofone.reihe(setOf(b, h), auto, true))
@@ -271,7 +299,7 @@ class GehirnTest {
             "trag morgen um acht brot und milch kaufen ein" to listOf<String>(),
         )) { val q = Test_(alle, echt = Erkenner(File("src/main/assets/erkenner.bin").inputStream())); Gehirn(q).verarbeite(satz); assertEquals(satz, soll, q.getan) }
         // Ein unbekannter Teil: gar nichts halb ausführen
-        val v = Test_(alle); Gehirn(v).verarbeite("mach die taschenlampe an und ruf mama an"); assertTrue(v.getan.isEmpty())
+        val v = Test_(alle); Gehirn(v).verarbeite("mach die taschenlampe an und bestell mir eine pizza"); assertTrue(v.getan.isEmpty())
         val w = Test_(alle); Gehirn(w).verarbeite("timer auf eine stunde und zehn minuten"); assertEquals(listOf("timer"), w.getan)
         // Jeder Teil braucht seine eigene Freigabe
         val x = Test_(mapOf(Zugriffe.LAMPE to Stufe.ERLAUBT)); Gehirn(x).verarbeite("öffne spotify und mach die taschenlampe an"); assertEquals(listOf("lampe"), x.getan)

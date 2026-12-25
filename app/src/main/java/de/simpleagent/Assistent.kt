@@ -28,11 +28,13 @@ class SimpleAgentApp : Application() {
 }
 
 /** Eine Zeile im Verlauf. [weg]: Wer geantwortet hat und wie lange es dauerte, Rückfragen und Vorlesen nicht mitgerechnet. */
-data class Eintrag(val nr: Long, val zeit: LocalDateTime, val ich: String, val er: String = "", val weg: String = "", val stand: Stand = Stand.FERTIG) {
+data class Eintrag(val nr: Long, val zeit: LocalDateTime, val ich: String, val er: String = "", val weg: String = "", val stand: Stand = Stand.FERTIG,
+    /** Fremde Nachrichten: sichtbar, bis die App endet, aber nie auf dem Speicher. */
+    val geheim: Boolean = false) {
     enum class Stand { WARTET, LAEUFT, FERTIG }
 
     companion object {
-        fun zuJson(l: List<Eintrag>) = JSONArray(l.filter { it.stand == Stand.FERTIG }.map { JSONObject().put("zeit", it.zeit.toString()).put("ich", it.ich).put("er", it.er).put("weg", it.weg) })
+        fun zuJson(l: List<Eintrag>) = JSONArray(l.filter { it.stand == Stand.FERTIG }.map { JSONObject().put("zeit", it.zeit.toString()).put("ich", it.ich).put("er", if (it.geheim) "(Vorgelesene Nachrichten speichere ich nicht)" else it.er).put("weg", it.weg) })
         fun ausJson(a: JSONArray, nr: () -> Long) = (0 until a.length()).mapNotNull { i -> runCatching {
             a.getJSONObject(i).let { Eintrag(nr(), LocalDateTime.parse(it.getString("zeit")), it.getString("ich"), it.getString("er"), it.optString("weg")) } }.getOrNull() }
     }
@@ -155,8 +157,8 @@ object Assistent : Umgebung {
                 android.util.Log.e("SimpleAgent", "Befehl gescheitert", f); Antwort("Das hat leider nicht geklappt.")
             }
             val pfad = (a.wege.joinToString(" + ") { it.text } + " · " + "%.1f s".format(java.util.Locale.GERMAN, (System.nanoTime() - beginn - gewartet) / 1e9)).removePrefix(" · ")
-            if (!nurSicher) aendere(nr) { it.copy(er = a.text, weg = pfad, stand = Eintrag.Stand.FERTIG) }
-            else if (a.wege != listOf(Weg.KEINER)) haupt { verlauf.add(0, Eintrag(nr, LocalDateTime.now().withNano(0), satz, a.text, pfad)); merke() }
+            if (!nurSicher) aendere(nr) { it.copy(er = a.text, weg = pfad, stand = Eintrag.Stand.FERTIG, geheim = a.geheim) }
+            else if (a.wege != listOf(Weg.KEINER)) haupt { verlauf.add(0, Eintrag(nr, LocalDateTime.now().withNano(0), satz, a.text, pfad, geheim = a.geheim)); merke() }
             if (a.offen != null) { offen = a.offen; offenBis = System.currentTimeMillis() + 30_000 }
             // Was ohne Weckwort kam und kein Befehl war, galt wohl nicht mir: still bleiben und nicht weiter zuhören.
             val still = !laut || ohneRuf && a.wege == listOf(Weg.KEINER)
@@ -169,6 +171,9 @@ object Assistent : Umgebung {
             spaeterEntladen()
         }
     }
+
+    /** Sagt etwas von sich aus, zum Beispiel eine neue Nachricht. */
+    fun sprichAus(t: String) { laufend.incrementAndGet(); mund.execute { try { sag(t) } finally { laufend.decrementAndGet(); zeige() } } }
 
     /** Was von [t] noch nicht gesprochen ist. */
     private fun rest(t: String, gesagt: List<String>): String {

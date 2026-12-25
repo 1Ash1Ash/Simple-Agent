@@ -86,6 +86,9 @@ class CloudHelfer(private val schluessel: String?, private val modell: CloudMode
             wetter: text = Ort oder leer für den eingestellten Ort, zeit = Tag wie "morgen"
             wecker_aus, timer_aus: nächsten Wecker oder laufenden Timer beenden
             wecker_zeigen, timer_zeigen: Liste in der Uhr-App öffnen
+            anrufen: text = Name aus den Kontakten oder Nummer
+            nachricht: SMS. wert = Name des Empfängers, für WhatsApp mit "|whatsapp" dahinter, text = die fertige Nachricht aus Sicht des Nutzers
+            nachrichten_lesen: Benachrichtigungen vorlesen
             liste_dazu, liste_weg: text = Einträge mit Komma getrennt, wert = Name der Liste, üblich ist "Einkaufsliste"
             liste_lesen, liste_leeren: wert = Name der Liste
             merken: text = was das Handy sich merken soll; erinnern: text = Stichwort; vergessen: text = Stichwort

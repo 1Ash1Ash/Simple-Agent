@@ -7,6 +7,7 @@ import android.util.Base64
 import androidx.core.content.edit
 import de.simpleagent.kern.AntwortArt
 import de.simpleagent.kern.EigenerSatz
+import de.simpleagent.kern.Routine
 import de.simpleagent.kern.Stufe
 import de.simpleagent.kern.Zugriff
 import java.security.KeyStore
@@ -43,7 +44,7 @@ class Einstellungen(ctx: Context) {
     private val p = ctx.getSharedPreferences("einstellungen", Context.MODE_PRIVATE)
 
     // Unbekannt oder kaputt zählt immer als AUS.
-    fun stufe(z: Zugriff) = Stufe.entries.find { it.name == p.getString("stufe_${z.id}", null) } ?: Stufe.AUS
+    fun stufe(z: Zugriff) = (Stufe.entries.find { it.name == p.getString("stufe_${z.id}", null) } ?: Stufe.AUS).let { if (z.immerFragen && it == Stufe.ERLAUBT) Stufe.FRAGEN else it }
     fun setze(z: Zugriff, s: Stufe) = p.edit { putString("stufe_${z.id}", s.name) }
 
     var weckwort: String
@@ -101,6 +102,22 @@ class Einstellungen(ctx: Context) {
         get() = MikrofonWahl.entries.find { it.name == p.getString("mikrofon", null) } ?: MikrofonWahl.AUTO
         set(v) = p.edit { putString("mikrofon", v.name) }
 
+    var routinen: List<Routine>
+        get() = p.getString("routinen", null)?.let { runCatching { Routine.ausJson(it) }.getOrNull() } ?: emptyList()
+        set(v) = p.edit { putString("routinen", Routine.zuJson(v)) }
+    /** Für welchen Zeitpunkt der Wecker der Routinen gestellt ist. */
+    var routineUm: String
+        get() = p.getString("routine_um", null).orEmpty()
+        set(v) = p.edit { putString("routine_um", v) }
+
+    /** Paketnamen der Apps, deren Benachrichtigungen vorgelesen werden dürfen. */
+    var vorleseApps: Set<String>
+        get() = p.getString("vorlese_apps", null).orEmpty().split(" ").filter { it.isNotEmpty() }.toSet()
+        set(v) = p.edit { putString("vorlese_apps", v.joinToString(" ")) }
+    var sofortVorlesen: Boolean
+        get() = p.getBoolean("sofort_vorlesen", false)
+        set(v) = p.edit { putBoolean("sofort_vorlesen", v) }
+
     var notiz: String
         get() = p.getString("notiz", null).orEmpty()
         set(v) = p.edit { putString("notiz", v) }
@@ -157,5 +174,5 @@ class Einstellungen(ctx: Context) {
         }.generateKey()
     }
 
-    private companion object { const val ART = "AES/GCM/NoPadding"; val WAHRHEIT = setOf("updates_suchen", "hintereinander", "einblenden", "antwortton", "beta") }
+    private companion object { const val ART = "AES/GCM/NoPadding"; val WAHRHEIT = setOf("updates_suchen", "hintereinander", "einblenden", "antwortton", "beta", "sofort_vorlesen") }
 }

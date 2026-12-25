@@ -13,7 +13,7 @@ import org.json.JSONObject
 object Sicherung {
     private const val ART = "simple-agent-sicherung"
     // Bleibt auf dem Gerät: Der Schlüssel ist an den Android-Keystore dieses Handys gebunden, der Rest ist nur Zwischenstand.
-    private val NICHT = setOf("cloud", "letzte_suche", "soll_hoeren")
+    private val NICHT = setOf("cloud", "letzte_suche", "soll_hoeren", "routine_um")
 
     fun schreibe(ctx: Context, mitSchluessel: Boolean): String {
         val e = Assistent.e
@@ -48,7 +48,7 @@ object Sicherung {
         if (wort != null) Dienst.datei(ctx).writeBytes(wort) else { e.weckwortDatei = null; Dienst.datei(ctx).delete() }
         i.o.optString("cloud_schluessel").ifEmpty { null }?.let { e.cloudSchluessel = it }
         Assistent.ersetzeVerlauf(i.o.optJSONArray("verlauf") ?: JSONArray())
-        val m = i.o.optJSONObject("merker")?.let(de.simpleagent.kern.Merker::ausJson) ?: de.simpleagent.kern.Merker(); Speicher.aendere { m }
+        val m = i.o.optJSONObject("merker")?.let(de.simpleagent.kern.Merker::ausJson) ?: de.simpleagent.kern.Merker(); Speicher.aendere { m }; Routinen.stelle(ctx)
         return Zugriffe.FEST.filter { z -> e.stufe(z) != Stufe.AUS && z.systemrechte.any { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } }
             .onEach { e.setze(it, Stufe.AUS) }.map { it.name }
     }

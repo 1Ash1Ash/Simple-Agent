@@ -122,6 +122,33 @@ class Aktionen(private val ctx: Context) {
                 val heute = jetzt.toLocalDate(); val tag = Zeit.nurTag(b.zeit, heute) ?: heute
                 Plan(z, "Das Wetter für $ort abrufen") { WetterQuelle.sag(ort, tag) }
             }
+            "anrufen" -> {
+                val nummer = b.text.filter { it.isDigit() || it == '+' }.takeIf { n -> n.length >= 3 && b.text.all { it.isDigit() || it in "+ -/()" } }
+                val k = if (nummer != null) Kontakt(b.text, nummer) else Kontakte.finde(b.text, kontakte())
+                // Notrufe darf nur die Telefon-App selbst wählen. Sie öffnet sich mit der Nummer.
+                val i = Intent(if (k.nummer in setOf("110", "112")) Intent.ACTION_DIAL else Intent.ACTION_CALL, Uri.fromParts("tel", k.nummer, null))
+                Plan(z, "${k.name} anrufen") { starte(i, "Ich rufe ${k.name} an.", "eine Telefon-App") }
+            }
+            "nachricht" -> {
+                val wer = b.wert.substringBefore("|"); val k = Kontakte.finde(wer, kontakte()); val t = b.text.ifBlank { throw Hinweis("Was ich schreiben soll, habe ich nicht verstanden.") }
+                if (b.wert.endsWith("|whatsapp")) Plan(z, "WhatsApp an ${k.name} vorbereiten: $t") {
+                    // WhatsApp lässt fremde Apps nichts abschicken, das Senden bleibt beim Nutzer.
+                    starte(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/${Kontakte.international(k.nummer)}?text=${Uri.encode(t)}")).setPackage("com.whatsapp"), "Tippe in WhatsApp noch auf Senden.", "WhatsApp")
+                } else Plan(z, "SMS an ${k.name} schicken: $t") {
+                    @Suppress("DEPRECATION") val sms = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(android.telephony.SmsManager::class.java) else android.telephony.SmsManager.getDefault()
+                    try { sms.sendMultipartTextMessage(k.nummer, null, sms.divideMessage(t), null, null) } catch (_: RuntimeException) { throw Hinweis("Die SMS ließ sich nicht schicken.") }
+                    "Die SMS an ${k.name} ist unterwegs."
+                }
+            }
+            "nachrichten_lesen" -> {
+                val apps = Assistent.e.vorleseApps
+                if (!Lauscher.erlaubt(ctx)) throw Hinweis("Dafür fehlt noch eine Erlaubnis von Android. Du findest sie in der App unter System.")
+                if (apps.isEmpty()) throw Hinweis("Schalte zuerst in der App unter System ein, welche Apps ich vorlesen darf.")
+                Plan(z, "Deine Benachrichtigungen vorlesen") {
+                    val l = Lauscher.texte(apps) ?: throw Hinweis("Ich komme gerade nicht an die Benachrichtigungen. Versuch es gleich noch einmal.")
+                    if (l.isEmpty()) "Nichts Neues." else l.take(5).joinToString(" ") { if (it.last() in ".!?") it else "$it." } + if (l.size > 5) " Und ${l.size - 5} weitere." else ""
+                }
+            }
             "liste_dazu", "liste_weg", "liste_lesen", "liste_leeren" -> liste(z, b)
             "merken" -> { val t = b.text.ifBlank { throw Hinweis("Was soll ich mir merken?") }
                 Plan(z, "Mir merken: $t") { Speicher.aendere { it.copy(gemerkt = it.gemerkt + t) }; "Gemerkt." } }
@@ -136,6 +163,13 @@ class Aktionen(private val ctx: Context) {
             }
             else -> throw Hinweis("Das kann ich nicht.")
         }
+    }
+
+    private fun kontakte(): List<Kontakt> {
+        val p = android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        return ctx.contentResolver.query(p, arrayOf("display_name", "data1", "data2", "is_super_primary"), null, null, null)?.use { c ->
+            buildList { while (c.moveToNext()) add(Kontakt(c.getString(0) ?: continue, c.getString(1) ?: continue, c.getInt(2) == android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE, c.getInt(3) != 0)) }
+        }.orEmpty()
     }
 
     private fun liste(z: Zugriff, b: Befehl): Plan {

@@ -42,6 +42,11 @@ object Regeln {
             return b.copy(text = b.text.split(" ").joinToString(" ") { so[it] ?: it })
         }
 
+        nachricht(t)?.let { b ->
+            val so = text.split(Regex("[^\\p{L}\\p{N}]+")).associateBy { it.lowercase() }; fun g(x: String) = x.split(" ").joinToString(" ") { so[it] ?: it }
+            return b.copy(text = g(b.text).let { if (it.startsWith("dass ")) Kontakte.hauptsatz(it.drop(5)) else it.replaceFirstChar { c -> c.uppercase() } }, wert = b.wert.split("|").let { listOf(g(it[0])) + it.drop(1) }.joinToString("|"))
+        }
+
         // Ab hier freier Text im Befehl. "und" kann zwei Befehle bedeuten: nicht raten.
         if (Regex("\\b(und|dann)\\b").containsMatchIn(t)) return null
 
@@ -52,12 +57,23 @@ object Regeln {
         m("was steht (.+) an|(?:was für|welche) termine (?:habe|hab) ich (.+)|(?:habe|hab) ich (.+) termine|was (?:habe|hab) ich (.+) vor")
             ?.let { g -> return Befehl("termine_lesen", zeit = g.drop(1).first { it.isNotEmpty() }) }
         m("(?:navigiere|navigier|bring mich|route|navigation)(?: mich)? (?:nach|zur|zum|zu) (.+)")?.let { return Befehl("navigation", text = it[1]) }
+        m("(?:ruf|rufe) (?:doch |jetzt |schnell )?(.+?) an|((?!(?:erinner|termin|neue|trag|merk|schreib|stell|setz|wann|wie|was|warum|wer|soll|muss|ich|morgen|heute|kannst))\\S+(?: \\S+){0,2}) anrufen|(?:wähle|wähl) (?:die nummer )?([0-9 +/-]{3,})")?.let { g -> return Befehl("anrufen", text = g.drop(1).first { it.isNotEmpty() }) }
+        m("(?:lies|lese|sag)(?: mir)? (?:bitte )?(?:die |meine |alle )?(?:neuen |neueste[nr]? |letzten )?(?:nachrichten|benachrichtigungen|mitteilungen)(?: vor)?|(?:habe|hab|gibt es|gibts|sind) (?:ich )?(?:neue |irgendwelche )(?:nachrichten|benachrichtigungen|mitteilungen)(?: da| bekommen)?|wer hat (?:mir )?geschrieben")
+            ?.let { return Befehl("nachrichten_lesen") }
         wetter(t)?.let { return it }
         lied(t)?.let { return Befehl("musik", text = it, wert = "start") }
         m("(?:öffne|öffnet|starte) (?:die |den |das )?(?:app )?(.+?)(?: app)?")?.let { g ->
             if (!Regex("timer|wecker|musik|lied|stoppuhr|navigation|playlist").containsMatchIn(g[1])) return Befehl("app_oeffnen", text = g[1])
         }
         return null
+    }
+
+    private const val KANAL = "(?:sms|nachricht|whatsapp|whats app|whatsapp nachricht)"
+    /** "Schreib Mama, dass ich später komme". wert = Empfänger, danach "|whatsapp", wenn so gewünscht. */
+    private fun nachricht(t: String): Befehl? {
+        val g = Regex("^(?:schreib|schreibe|schick|schicke|sende|sag|sage) (?:(?:eine |ne )?$KANAL )?(?:an )?((?:(?!dass\\b)\\S+ ){1,3}?)(?:(?:eine |ne |per |über |auf )?$KANAL )?(dass .+|(?:mit dem text|folgendes|den text) .+)$").find(t)?.groupValues ?: return null
+        val wer = g[1].trim(); if (wer in setOf("mir", "ihm", "ihr", "mal", "uns", "es")) return null
+        return Befehl("nachricht", text = g[2].replace(Regex("^(?:mit dem text|folgendes|den text) "), ""), wert = wer + if ("whats" in t.substringBefore(g[2])) "|whatsapp" else "")
     }
 
     private const val LISTE = "((?:einkaufs?|aufgaben|pack|wunsch|to-? ?do-? ?|geschenke|urlaubs|film|bücher)?-?(?:liste|zettel))"
@@ -139,7 +155,10 @@ object Regeln {
             Regex("^(?:${st}wecker(?: stellen| an)?|weck mich|wecke mich)$").matches(t) -> Nachfrage("Für wann?") { a -> if (Zeit.uhrzeit(a) != null) Befehl("wecker", zeit = Zeit.saeubern(a)) else null }
             Regex("^(?:navigation|navigiere|navigier|route|starte (?:die |eine )?(?:navigation|route)|(?:die )?navigation starten)$").matches(t) ->
                 Nachfrage("Wohin?") { a -> glatt(a).removePrefix("nach ").removePrefix("zum ").removePrefix("zur ").removePrefix("zu ").takeIf { it.isNotBlank() }?.let { Befehl("navigation", text = it) } }
-            else -> null
+            else -> Regex("^(?:schreib|schreibe|schick|schicke|sende) (?:(?:eine |ne )?$KANAL an (.+)|(.+?) (?:eine |ne )?$KANAL)$").find(t)?.groupValues?.let { g ->
+                val wer = g[1].ifEmpty { g[2] }; if (wer in setOf("mir", "eine", "per") || " dass " in t) return null
+                Nachfrage("Was soll ich schreiben?") { a -> if (a.isBlank()) null else Befehl("nachricht", text = a.trim(), wert = wer + if ("whats" in t) "|whatsapp" else "") }
+            }
         }
     }
 }
