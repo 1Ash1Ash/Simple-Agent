@@ -29,7 +29,10 @@ class Dienst : Service() {
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
         if (i?.action == STOPP) { Assistent.e.sollHoeren = false; stopSelf(); return START_NOT_STICKY }
-        if (i?.action == RUF) { ruf = true; if (faden == null) einmal = true } else { einmal = false; Assistent.e.sollHoeren = true }
+        if (i?.action == RUF) {
+            // Wer das Zuhören eingeschaltet hat, will es nach dem Befehl behalten. Nur sonst geht es danach wieder aus.
+            ruf = true; if (Assistent.e.sollHoeren) einmal = false else if (faden == null) einmal = true
+        } else { einmal = false; Assistent.e.sollHoeren = true }
         val n = hinweis()
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(1, n)
@@ -70,7 +73,6 @@ class Dienst : Service() {
             modell = m
             // Für „Computer“ hilft das eingebaute Modell der Spracherkennung. Jedes andere Wort erkennt sie allein.
             val eingebaut = datei == null && Assistent.e.weckwort.lowercase().removePrefix("hey ").trim() == "computer"
-            mik = Mikrofon(this)
             val vorlauf = ArrayDeque<FloatArray>() // Die Pause-Erkennung merkt Sprache erst kurz nach dem Anfang.
             var aktiv = false; var ruhe = 0; var gerufenBis = 0L; var fehler = 0; var taub = false
             var nein = 0f; var ruheBis = 0L
@@ -128,8 +130,16 @@ class Dienst : Service() {
                     if (!an) break
                     wach?.acquire(); stumm = false; melde(null)
                 }
-                val a = (mik ?: Mikrofon(this).also { mik = it }).lies()
-                if (a == null) { mik?.close(); mik = null; if (++fehler > 20) throw IllegalStateException("Mikrofon verloren"); Thread.sleep(500); continue }
+                val a = try { (mik ?: Mikrofon(this).also { mik = it }).lies() } catch (f: RuntimeException) { android.util.Log.w("SimpleAgent", "Mikrofon", f); null }
+                if (a == null) {
+                    // Belegt, zum Beispiel durch einen Anruf oder die Kamera. Dranbleiben, statt das Zuhören zu beenden.
+                    mik?.close(); mik = null; fehler++
+                    if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) throw IllegalStateException("Das Mikrofon ist nicht mehr erlaubt")
+                    if (einmal && fehler > 20) throw IllegalStateException("Mikrofon nicht verfügbar")
+                    if (fehler == 6) { ruhig(); melde("Pausiert: Das Mikrofon ist gerade belegt") }
+                    Thread.sleep(if (fehler < 20) 500 else 2000); continue
+                }
+                if (fehler >= 6) melde(null)
                 fehler = 0
                 if (++takt % 60 == 0 && mik?.stumm != stumm) {
                     stumm = !stumm

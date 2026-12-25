@@ -176,7 +176,7 @@ internal fun fehltHintergrund(): Boolean { val c = Assistent.ctx
     var danach by remember { mutableStateOf<String?>(null) } // Wofür das Mikrofon gebraucht wird
     val recht = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r[Manifest.permission.RECORD_AUDIO] == true || ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            fehlt = false; ctx.startForegroundService(Intent(ctx, Dienst::class.java).setAction(danach))
+            fehlt = false; Assistent.e.sollHoeren = true; ctx.startForegroundService(Intent(ctx, Dienst::class.java).setAction(danach))
         } else fehlt = true
     }
     fun los(aktion: String?) {
@@ -193,7 +193,7 @@ internal fun fehltHintergrund(): Boolean { val c = Assistent.ctx
         Row(Modifier.heightIn(min = 48.dp).toggleable(an, role = Role.Switch) { if (it) los(null) else { Assistent.e.sollHoeren = false; ctx.stopService(Intent(ctx, Dienst::class.java)) } },
             Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { T("Zuhören", if (an) Cyan else Grau, 16, fett = true); Hebel(an) }
     }
-    Anzeige(z, an, Assistent.mitschrift.ifEmpty { if (an) "Sag „${Assistent.e.weckwortDatei ?: Assistent.e.weckwort}“ oder tippe hier" else "Tippe hier und sprich" }) { los(Dienst.RUF) }
+    Anzeige(z, an, Assistent.mitschrift.ifEmpty { if (an) "Sag „${Assistent.e.weckwortDatei ?: Assistent.e.weckwort}“ oder tippe hier" else "Tippe hier zum Einschalten" }) { los(Dienst.RUF) }
 
     Assistent.offeneFrage?.let { Box(Modifier.padding(horizontal = 16.dp)) { Rueckfrage(it) } }
 
@@ -255,7 +255,7 @@ private fun haeufig(): List<String> {
     val puls = if (!lebt) .5f else rememberInfiniteTransition(label = "p").animateFloat(.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "p").value
     val farbe = farbeVon(z)
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(Kante).background(Flaeche).background(Brush.horizontalGradient(listOf(farbe.copy(alpha = .20f), Color.Transparent)))
-        .border(1.dp, farbe.copy(alpha = .3f + .7f * puls), Kante).clickable(role = Role.Button, onClickLabel = "Einmal sprechen", onClick = tu).semantics { liveRegion = LiveRegionMode.Polite }
+        .border(1.dp, farbe.copy(alpha = .3f + .7f * puls), Kante).clickable(role = Role.Button, onClickLabel = "Sprechen", onClick = tu).semantics { liveRegion = LiveRegionMode.Polite }
         .padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Kreuz(farbe, puls, 60)
         Column(Modifier.weight(1f)) { T(z.text, farbe, 24, fett = true, weit = .1f); T(if (zeile.length > 90) "… " + zeile.takeLast(86) else zeile, Hell, 17, zeilen = 3) }

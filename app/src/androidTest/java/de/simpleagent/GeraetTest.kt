@@ -102,6 +102,20 @@ class GeraetTest {
         ctx.startService(Intent(ctx, Dienst::class.java).setAction(Dienst.STOPP)); assertTrue(warte(20) { !Dienst.laeuft && Mikrofone.jetzt == null })
     }
 
+    /** Nach einem Befehl bleibt das Zuhören an, auch wenn es mit einem Tipp auf das Feld begonnen hat. */
+    @Test fun bleibtNachDemBefehlAn() {
+        InstrumentationRegistry.getInstrumentation().startActivitySync(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        fun ruf(dauerhaft: Boolean) {
+            assertTrue(warte(20) { !Dienst.laeuft }); Assistent.e.sollHoeren = dauerhaft
+            ctx.startForegroundService(Intent(ctx, Dienst::class.java).setAction(Dienst.RUF))
+            assertTrue("Zuhören startet nicht: ${fehler()}", warte(40) { Mikrofone.jetzt != null })
+            Assistent.frage("Wie spät ist es?", true); assertTrue(warte(40) { !Assistent.beschaeftigt })
+        }
+        ruf(true); Thread.sleep(16_000); assertTrue("Nach dem Befehl aus: ${fehler()}", Dienst.laeuft && Mikrofone.jetzt != null)
+        ctx.startService(Intent(ctx, Dienst::class.java).setAction(Dienst.STOPP))
+        ruf(false); assertTrue("Der einmalige Ruf endet nicht", warte(30) { !Dienst.laeuft })
+    }
+
     /** Kommt die Routine zur Minute, ohne dass jemand die App anfasst? */
     @Test fun routineLaeuftVonAllein() {
         shell("input keyevent KEYCODE_HOME")
