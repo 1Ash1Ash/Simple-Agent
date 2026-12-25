@@ -12,7 +12,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Fragt Claude. Geschickt werden nur der Satz, Datum und Uhrzeit und die Namen freigegebener eigener App-Befehle. */
-class CloudHelfer(private val schluessel: String?, private val adresse: String? = null) : Helfer {
+class CloudHelfer(private val schluessel: String?, private val modell: CloudModell = CloudModell.OPUS, private val adresse: String? = null) : Helfer {
+    override val weg = Weg.CLOUD
     override val zugriff = Zugriffe.CLOUD
 
     override fun hilf(satz: String, apps: List<EigeneApp>): Hilfe {
@@ -71,9 +72,9 @@ class CloudHelfer(private val schluessel: String?, private val adresse: String? 
             "\n\nNicht benutzte Felder bleiben leer. Du siehst weder Kalender noch andere Daten des Handys. Geht etwas nicht, sag das in antwort."
         val jetzt = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d.M.yyyy, HH:mm", Locale.GERMAN))
         return MessageCreateParams.builder()
-            .model("claude-opus-5-6").maxTokens(4000L).system(system)
-            // Lehnt der Sicherheitsfilter fälschlich ab, übernimmt automatisch ein anderes Claude-Modell.
-            .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault()
+            .model(modell.kennung).maxTokens(4000L).system(system)
+            // Lehnt der Sicherheitsfilter fälschlich ab, übernimmt automatisch ein anderes Claude-Modell. Haiku kennt das nicht.
+            .apply { if (modell != CloudModell.HAIKU) addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault() }
             .outputConfig(BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.LOW).format(BetaJsonOutputFormat.builder().schema(schema).build()).build())
             .addUserMessage("Jetzt: $jetzt\nSatz: $satz").build()
     }

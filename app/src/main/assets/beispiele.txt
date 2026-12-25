@@ -1,54 +1,54 @@
 stell mir einen timer auf zehn minuten für die nudeln
-{"aktion":"timer","zeit":"zehn minuten","text":"nudeln","wert":""}
+{"aktion":"timer","zeit":"zehn minuten","text":"nudeln"}
 ich muss morgen um halb sieben raus
-{"aktion":"wecker","zeit":"morgen um halb sieben","text":"","wert":""}
+{"aktion":"wecker","zeit":"morgen um halb sieben"}
 schreib mir für freitag um 15 uhr zahnarzt in den kalender
-{"aktion":"termin_neu","zeit":"freitag um 15 uhr","text":"zahnarzt","wert":""}
+{"aktion":"termin_neu","zeit":"freitag um 15 uhr","text":"zahnarzt"}
 was steht heute an
-{"aktion":"termine_lesen","zeit":"heute","text":"","wert":""}
+{"aktion":"termine_lesen","zeit":"heute"}
 mach mal spotify auf
-{"aktion":"app_oeffnen","zeit":"","text":"spotify","wert":""}
+{"aktion":"app_oeffnen","text":"spotify"}
 es ist so dunkel hier
-{"aktion":"lampe","zeit":"","text":"","wert":"an"}
+{"aktion":"lampe","wert":"an"}
 das ist viel zu laut
-{"aktion":"lautstaerke","zeit":"","text":"","wert":"leiser"}
+{"aktion":"lautstaerke","wert":"leiser"}
 nächstes lied bitte
-{"aktion":"musik","zeit":"","text":"","wert":"weiter"}
+{"aktion":"musik","wert":"weiter"}
 wie komme ich zum hauptbahnhof
-{"aktion":"navigation","zeit":"","text":"hauptbahnhof","wert":""}
+{"aktion":"navigation","text":"hauptbahnhof"}
 regnet es morgen in hamburg
-{"aktion":"wetter","zeit":"morgen","text":"hamburg","wert":""}
+{"aktion":"wetter","zeit":"morgen","text":"hamburg"}
 wie alt ist die erde
-{"aktion":"hilfe","zeit":"","text":"","wert":""}
+{"aktion":"hilfe"}
 schreib anna dass ich später komme
-{"aktion":"hilfe","zeit":"","text":"","wert":""}
+{"aktion":"hilfe"}
 gib mir in dreißig sekunden ein zeichen
-{"aktion":"timer","zeit":"dreißig sekunden","text":"","wert":""}
+{"aktion":"timer","zeit":"dreißig sekunden"}
 wecker für fünf uhr zwanzig
-{"aktion":"wecker","zeit":"fünf uhr zwanzig","text":"","wert":""}
+{"aktion":"wecker","zeit":"fünf uhr zwanzig"}
 hab ich am sonntag irgendwelche termine
-{"aktion":"termine_lesen","zeit":"sonntag","text":"","wert":""}
+{"aktion":"termine_lesen","zeit":"sonntag"}
 notier übermorgen acht uhr müll rausbringen
-{"aktion":"termin_neu","zeit":"übermorgen acht uhr","text":"müll rausbringen","wert":""}
+{"aktion":"termin_neu","zeit":"übermorgen acht uhr","text":"müll rausbringen"}
 ich brauche den taschenrechner
-{"aktion":"app_oeffnen","zeit":"","text":"taschenrechner","wert":""}
+{"aktion":"app_oeffnen","text":"taschenrechner"}
 lampe kann wieder aus
-{"aktion":"lampe","zeit":"","text":"","wert":"aus"}
+{"aktion":"lampe","wert":"aus"}
 ich verstehe den ton nicht zu leise
-{"aktion":"lautstaerke","zeit":"","text":"","wert":"lauter"}
+{"aktion":"lautstaerke","wert":"lauter"}
 ton auf dreißig prozent
-{"aktion":"lautstaerke","zeit":"","text":"","wert":"30"}
+{"aktion":"lautstaerke","wert":"30"}
 halt das lied an
-{"aktion":"musik","zeit":"","text":"","wert":"pause"}
+{"aktion":"musik","wert":"pause"}
 geh ein lied zurück
-{"aktion":"musik","zeit":"","text":"","wert":"zurück"}
+{"aktion":"musik","wert":"zurück"}
 spiel was ab
-{"aktion":"musik","zeit":"","text":"","wert":"start"}
+{"aktion":"musik","wert":"start"}
 fahr mich zur arbeit
-{"aktion":"navigation","zeit":"","text":"arbeit","wert":""}
+{"aktion":"navigation","text":"arbeit"}
 kaufe mir neue schuhe
-{"aktion":"hilfe","zeit":"","text":"","wert":""}
+{"aktion":"hilfe"}
 regnet es heute noch
-{"aktion":"hilfe","zeit":"","text":"","wert":""}
+{"aktion":"hilfe"}
 mach die lampe an und öffne spotify
-{"aktion":"hilfe","zeit":"","text":"","wert":""}
+{"aktion":"hilfe"}

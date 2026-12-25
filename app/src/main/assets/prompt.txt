@@ -13,4 +13,4 @@ navigation: Weg zu einem Ort. text = Ziel
 wetter: Wetterfrage. zeit = Tag, text = Ort falls genannt
 hilfe: alles andere, zum Beispiel Wissensfragen, Nachrichten, Anrufe, Texte schreiben oder mehrere Befehle auf einmal
 
-Schreibe zeit und text wörtlich aus dem Befehl ab. Rechne nicht um. Nicht Genanntes bleibt leer.
+Schreibe zeit und text wörtlich aus dem Befehl ab. Rechne nicht um. Lass weg, was nicht genannt ist.

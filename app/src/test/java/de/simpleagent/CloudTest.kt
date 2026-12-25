@@ -11,13 +11,18 @@ import org.junit.Test
 class CloudTest {
     private var anfrage = JSONObject(); private var kopf = ""; private var pfad = ""; private lateinit var server: MockWebServer
 
-    private fun mit(status: Int, antwort: String, pruefe: (CloudHelfer) -> Unit) = MockWebServer().use { s ->
+    private fun mit(status: Int, antwort: String, modell: CloudModell = CloudModell.OPUS, pruefe: (CloudHelfer) -> Unit) = MockWebServer().use { s ->
         s.enqueue(MockResponse().setResponseCode(status).setHeader("content-type", "application/json").setBody(antwort)); s.start()
-        server = s; pruefe(CloudHelfer("sk-test", "http://127.0.0.1:${s.port}"))
+        server = s; pruefe(CloudHelfer("sk-test", modell, "http://127.0.0.1:${s.port}"))
     }
     private fun lies() = server.takeRequest().let { q -> pfad = q.path!!; kopf = q.getHeader("Authorization") + "|" + q.headers.values("anthropic-beta"); anfrage = JSONObject(q.body.readUtf8()) }
     private fun nachricht(text: String, stop: String = "end_turn") = JSONObject(mapOf("id" to "msg_1", "type" to "message", "role" to "assistant", "model" to "claude-opus-5-6",
         "stop_reason" to stop, "content" to listOf(mapOf("type" to "text", "text" to text)), "usage" to mapOf("input_tokens" to 1, "output_tokens" to 1))).toString()
+
+    @Test fun haikuOhneErsatzmodell() = mit(200, nachricht("""{"antwort":"Gern.","befehle":[]}"""), CloudModell.HAIKU) { h ->
+        assertEquals("Gern.", h.hilf("hallo", emptyList()).antwort); lies()
+        assertEquals("claude-haiku-5-5", anfrage.getString("model")); assertTrue(!anfrage.has("fallbacks")); assertTrue(kopf, "server-side-fallback" !in kopf)
+    }
 
     @Test fun gut() = mit(200, nachricht("""{"antwort":"Gern.","befehle":[{"aktion":"lampe","zeit":"","text":"","wert":"an"}]}""")) { h ->
         val app = EigeneApp("de.ich", "R", "Trinken", "ab", listOf(EigenerBefehl("wasser", "Wasser eintragen", listOf("x"))))

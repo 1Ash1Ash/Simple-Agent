@@ -21,6 +21,7 @@ for l in (pathlib.Path(__file__).parent/"testsaetze.tsv").read_text().strip("\n"
     c = json.load(u.urlopen(r))["content"]
     try: d = json.loads(c)
     except Exception: d = dict(aktion="?", zeit="", text="", wert="")
+    d = {**dict(aktion="?", zeit="", text="", wert=""), **d}
     n += 1; ra = d["aktion"] == a; akt += ra
     g = ra and zeit in d["zeit"] and text in d["text"] and (not wert or wert == d["wert"]); ok += g
     falsch_getan += (not ra and d["aktion"] != "hilfe")

@@ -35,11 +35,11 @@ class Dienst : Service() {
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(1, n)
         } catch (_: Exception) { stopSelf(); return START_NOT_STICKY } // Android verbietet den Start aus dem Hintergrund.
-        if (faden == null) { an = true; laeuft = true; Assistent.zustand = Assistent.Zustand.WARTET; faden = Thread(::hoere, "hoeren").also { it.start() } }
+        if (faden == null) { an = true; laeuft = true; Assistent.zeige(); faden = Thread(::hoere, "hoeren").also { it.start() } }
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() { an = false; laeuft = false; Assistent.beantworte(false); Assistent.zustand = Assistent.Zustand.AUS; super.onDestroy() }
+    override fun onDestroy() { an = false; laeuft = false; Assistent.beantworte(false); Assistent.redest = false; Assistent.ohr = false; Assistent.mitschrift = ""; Assistent.zeige(); super.onDestroy() }
 
     private fun hoere() {
         var modell: WeckwortModell? = null
@@ -47,16 +47,24 @@ class Dienst : Service() {
             val vad = Hoeren.vad(this); val satz = Satz(Hoeren.erkenner(this))
             val wort = Weckwort(Assistent.e.weckwort)
             val datei = Assistent.e.weckwortDatei?.let { datei(this) }
-            val m = WeckwortModell(this, datei); modell = m
+            // Ohne eigene Datei ist das Modell nur eine Hilfe: Lädt es nicht, hört die Spracherkennung allein zu.
+            val m = try { WeckwortModell(this, datei) } catch (f: Throwable) {
+                if (datei != null) throw IllegalStateException("Die Weckwort-Datei lässt sich nicht laden")
+                android.util.Log.e("SimpleAgent", "Wort-Modell", f); null
+            }
+            modell = m
             // Für „Computer“ hilft das eingebaute Modell der Spracherkennung. Jedes andere Wort erkennt sie allein.
             val eingebaut = datei == null && Assistent.e.weckwort.lowercase().removePrefix("hey ").trim() == "computer"
             var mik: Mikrofon? = Mikrofon()
             val vorlauf = ArrayDeque<FloatArray>() // Die Pause-Erkennung merkt Sprache erst kurz nach dem Anfang.
             var aktiv = false; var ruhe = 0; var gerufenBis = 0L; var fehler = 0; var taub = false
             var nein = 0f; var ruheBis = 0L
+            var ohneRuf = false // Das offene Ohr folgt auf eine andere Frage, nicht auf das Weckwort.
 
-            fun ruhig() { vad.reset(); vad.clear(); vorlauf.clear(); if (aktiv) satz.ende(); aktiv = false; m.vergiss(); nein = 0f }
-            fun gerufen() { gerufenBis = System.currentTimeMillis() + 7000; Assistent.zustand = Assistent.Zustand.HOERT; Assistent.piep() }
+            fun ruhig() { vad.reset(); vad.clear(); vorlauf.clear(); if (aktiv) satz.ende(); aktiv = false; m?.vergiss(); nein = 0f }
+            fun gerufen() { gerufenBis = System.currentTimeMillis() + 7000; ohneRuf = false; Assistent.ohr = true; Assistent.piep(); Assistent.bereite() }
+            fun naechste() { gerufenBis = System.currentTimeMillis() + NAECHSTE; ohneRuf = true; Assistent.ohr = true }
+            fun ohrZu() { gerufenBis = 0; ohneRuf = false; Assistent.ohr = false; if (!aktiv) Assistent.mitschrift = "" }
             fun text(t: String, imSatz: Boolean) {
                 val n = nein; nein = 0f
                 if (Assistent.wartetAufJa) {
@@ -65,13 +73,17 @@ class Dienst : Service() {
                     val r = Gehirn.jaNein(t) ?: if (t.count { it == ' ' } <= 1 && n >= NEIN_AB) false else null
                     if (r != null) Assistent.beantworte(r) else Assistent.unklar(); return
                 }
-                if (t.isEmpty() && !imSatz || Assistent.beschaeftigt) return
+                if (t.isEmpty() && !imSatz) return
                 val offen = System.currentTimeMillis() < gerufenBis
                 val rest = if (offen) wort.nachWeckwort(t) ?: t.ifEmpty { null } else if (datei != null) null else wort.nachWeckwort(t) ?: if (imSatz) satz.nachRuf else null
                 when {
                     rest == null -> {}
                     rest.isBlank() -> gerufen()
-                    else -> { gerufenBis = 0; Assistent.frage(rest, true) }
+                    else -> {
+                        val folgt = offen && ohneRuf && wort.nachWeckwort(t) == null
+                        ohrZu(); Assistent.frage(rest, true, folgt)
+                        if (Assistent.e.hintereinander) naechste()
+                    }
                 }
             }
 
@@ -81,23 +93,24 @@ class Dienst : Service() {
                 if (a == null) { mik?.close(); mik = null; if (++fehler > 20) throw IllegalStateException("Mikrofon verloren"); Thread.sleep(500); continue }
                 fehler = 0
                 // Die eigene Stimme nicht mithören.
-                if (Assistent.spricht) { if (!taub) { taub = true; ruhig() }; if (gerufenBis > 0) gerufenBis = 0; continue }
+                if (Assistent.spricht) { if (!taub) { taub = true; ruhig() }; ohrZu(); Assistent.redest = false; continue }
                 taub = false
-                if (ruf || Assistent.nachhaken) { ruf = false; Assistent.nachhaken = false; ruhig(); gerufen(); continue }
+                if (ruf || Assistent.nachhaken) { ruf = false; Assistent.nachhaken = false; Assistent.weiter = false; ruhig(); gerufen(); continue }
+                if (Assistent.weiter) { Assistent.weiter = false; if (gerufenBis == 0L && !aktiv && !Assistent.wartetAufJa) naechste() }
                 if (gerufenBis in 1..System.currentTimeMillis() && !aktiv) {
-                    gerufenBis = 0; if (Assistent.zustand == Assistent.Zustand.HOERT && !Assistent.wartetAufJa) Assistent.zustand = Assistent.Zustand.WARTET
+                    ohrZu()
                 }
-                if (einmal && gerufenBis == 0L && !aktiv && !Assistent.beschaeftigt && !Assistent.wartetAufJa) { stopSelf(); break }
+                if (einmal && gerufenBis == 0L && !Assistent.weiter && !Assistent.nachhaken && !aktiv && !Assistent.beschaeftigt && !Assistent.wartetAufJa) { stopSelf(); break }
                 val wartet = gerufenBis == 0L && !Assistent.wartetAufJa
-                m.hoere(a)?.let { w ->
+                m?.hoere(a)?.let { w ->
                     nein = maxOf(nein, w.nein)
-                    if (!wartet || einmal || Assistent.beschaeftigt || System.currentTimeMillis() < ruheBis) return@let
+                    if (!wartet || einmal || System.currentTimeMillis() < ruheBis) return@let
                     if (datei != null && w.eigenes >= 0.5f) { ruheBis = System.currentTimeMillis() + 1500; ruhig(); gerufen() }
                     // Die Spracherkennung läuft schon mit und kennt den Rest des Satzes. Sie erfährt nur, wo er anfängt.
                     // Nur am Satzanfang: Mitten im Gespräch ist „Computer“ kein Ruf.
                     else if (eingebaut && w.computer >= COMPUTER_AB && (!aktiv || satz.sekunden < 2.5f)) {
                         ruheBis = System.currentTimeMillis() + 1500
-                        if (aktiv) { satz.rufHier(); Assistent.zustand = Assistent.Zustand.HOERT } else { ruhig(); gerufen() }
+                        if (aktiv) { satz.rufHier(); Assistent.ohr = true; Assistent.bereite() } else { ruhig(); gerufen() }
                     }
                 }
                 if (wartet && gerufenBis != 0L) continue
@@ -107,7 +120,7 @@ class Dienst : Service() {
                 if (!aktiv) {
                     vorlauf.addLast(a); if (vorlauf.size > 16) vorlauf.removeFirst()
                     if (!sprache) continue
-                    aktiv = true; ruhe = 0
+                    aktiv = true; ruhe = 0; Assistent.redest = gerufenBis > 0
                     val v = vorlauf.toList(); vorlauf.clear()
                     v.forEach { x -> satz.fuettere(x)?.let { text(it, false) } }
                     continue
@@ -115,9 +128,11 @@ class Dienst : Service() {
                 val imSatz = satz.gerufen
                 val t = satz.fuettere(a)
                 if (gerufenBis > 0 || Assistent.wartetAufJa || imSatz) Assistent.mitschrift = satz.bisher
-                if (t != null) { aktiv = false; text(t, imSatz); continue }
+                fun fertig(x: String) { aktiv = false; Assistent.redest = false; if (gerufenBis == 0L) ohrZu(); text(x, imSatz) }
+                if (satz.gerufen) Assistent.redest = true
+                if (t != null) { fertig(t); continue }
                 ruhe = if (sprache) 0 else ruhe + 1
-                if (ruhe > 20) { aktiv = false; text(satz.ende(), imSatz) }
+                if (ruhe > 20) fertig(satz.ende())
             }
             mik?.close(); satz.close(); vad.release()
         } catch (f: Exception) {
@@ -132,6 +147,8 @@ class Dienst : Service() {
         const val RUF = "ruf"
         // Gemessen mit tools/weckwort_training
         const val COMPUTER_AB = 0.9f
+        /** So lange darf die nächste Frage ohne Weckwort kommen. */
+        const val NAECHSTE = 5000L
         const val NEIN_AB = 0.7f
         @Volatile var laeuft = false; private set
         fun datei(c: android.content.Context) = File(c.filesDir, "weckwort.onnx")

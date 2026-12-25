@@ -10,7 +10,13 @@ class Hinweis(text: String) : Exception(text) { val text get() = message!! }
 class Nachfrage(val frage: String, val bau: (String) -> Befehl?)
 
 /** [offen] gesetzt: Der nächste Satz ist wahrscheinlich die Antwort darauf. */
-class Antwort(val text: String, val offen: Nachfrage? = null)
+class Antwort(val text: String, val offen: Nachfrage? = null, val wege: List<Weg> = emptyList())
+
+/** Wer den Satz verstanden hat. Steht im Verlauf bei jeder Antwort. */
+enum class Weg(val text: String) {
+    EIGENER("Eigener Befehl"), EIGENE_APP("Eigene App"), SOFORT("Sofortantwort, ohne KI"), REGEL("Feste Regel, ohne KI"), SCHNELL("Schnelles Modell"),
+    HANDY("Handy-Modell"), CLOUD("Cloud-Modell"), NACHFRAGE("Nachfrage"), KEINER("Nicht erkannt")
+}
 
 interface Umgebung {
     fun stufe(z: Zugriff): Stufe
@@ -31,6 +37,7 @@ interface Umgebung {
 }
 
 interface Helfer {
+    val weg: Weg
     /** Gesetzt, wenn die Anfrage das Handy verlässt. */
     val zugriff: Zugriff?
     fun hilf(satz: String, apps: List<EigeneApp>): Hilfe
@@ -42,9 +49,17 @@ interface Helfer {
  */
 class Gehirn(private val u: Umgebung) {
 
+    private val wege = LinkedHashSet<Weg>()
+
     fun verarbeite(satz: String): String = antworte(satz).text
 
-    fun antworte(satz: String, offen: Nachfrage? = null): Antwort = try {
+    fun antworte(satz: String, offen: Nachfrage? = null): Antwort {
+        wege.clear()
+        val a = versuche(satz, offen)
+        return Antwort(a.text, a.offen, wege.ifEmpty { setOf(if (a.offen != null || offen != null) Weg.NACHFRAGE else Weg.KEINER) }.toList())
+    }
+
+    private fun versuche(satz: String, offen: Nachfrage?): Antwort = try {
         val b = offen?.bau?.invoke(satz)
         if (b != null) Antwort(befehl(b))
         else if (offen != null && jaNein(satz) == false) Antwort("Okay, ich lasse es.")
@@ -55,6 +70,7 @@ class Gehirn(private val u: Umgebung) {
 
     private fun denke(satz: String): String {
         for (e in u.eigeneBefehle()) e.passt(satz)?.let { frei ->
+            wege += Weg.EIGENER
             val teile = mutableListOf<String>()
             for (s in e.schritte) {
                 // Schritte rufen keine eigenen Befehle auf, sonst könnten sie sich endlos selbst starten.
@@ -74,12 +90,12 @@ class Gehirn(private val u: Umgebung) {
 
     private fun verstehe(satz: String): String {
         val apps = u.eigeneApps()
-        for (a in apps) for (b in a.befehle) b.passt(satz)?.let { return ausfuehren(u.planeEigene(a, b, it), u.stufe(a.zugriff)) }
+        for (a in apps) for (b in a.befehle) b.passt(satz)?.let { wege += Weg.EIGENE_APP; return ausfuehren(u.planeEigene(a, b, it), u.stufe(a.zugriff)) }
 
-        u.sofort(satz)?.let { return it }
-        Regeln.finde(satz)?.let { return befehl(it) }
+        u.sofort(satz)?.let { wege += Weg.SOFORT; return it }
+        Regeln.finde(satz)?.let { wege += Weg.REGEL; return befehl(it) }
         mehrere(satz)?.let { l -> return l.joinToString(" ") { try { it() } catch (h: Hinweis) { h.text } } }
-        u.erkenne(satz)?.let { return befehl(it) }
+        u.erkenne(satz)?.let { wege += Weg.SCHNELL; return befehl(it) }
 
         val helfer = u.helfer()
             ?: return "Das kenne ich nicht. Für schwierigere Sachen kannst du in der App ein stärkeres Modell einschalten."
@@ -92,6 +108,7 @@ class Gehirn(private val u: Umgebung) {
             }
         }
         val sichtbar = apps.filter { u.stufe(it.zugriff) != Stufe.AUS }
+        wege += helfer.weg
         val h = helfer.hilf(satz, sichtbar)
         val ergebnisse = h.befehle.take(MAX_SCHRITTE).map { b ->
             try {
@@ -111,8 +128,8 @@ class Gehirn(private val u: Umgebung) {
         return teile.map { t ->
             // "Eine Stunde und zehn Minuten" sind keine zwei Befehle.
             if (Zeit.dauer(t, streng = true) != null || t.split(" ").size == 1 && t !in EINWORT) return null
-            val b = Regeln.finde(t) ?: u.erkenne(t)
-            if (b != null) ({ befehl(b) }) else u.sofort(t)?.let { a -> { a } } ?: return null
+            val (weg, b) = Regeln.finde(t)?.let { Weg.REGEL to it } ?: (Weg.SCHNELL to u.erkenne(t))
+            if (b != null) ({ wege += weg; befehl(b) }) else u.sofort(t)?.let { a -> { wege += Weg.SOFORT; a } } ?: return null
         }
     }
 

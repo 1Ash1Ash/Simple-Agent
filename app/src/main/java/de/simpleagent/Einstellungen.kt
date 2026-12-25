@@ -16,6 +16,20 @@ import javax.crypto.spec.GCMParameterSpec
 
 enum class HelferArt { KEINER, HANDY, CLOUD }
 
+enum class CloudModell(val kennung: String, val titel: String, val erklaerung: String) {
+    HAIKU("claude-haiku-5-5", "Haiku", "Am schnellsten und mit Abstand am billigsten. Reicht für die meisten Sätze."),
+    SONNET("claude-sonnet-5-6", "Sonnet", "Mittelweg bei Tempo und Preis."),
+    OPUS("claude-opus-5-6", "Opus", "Am klügsten, dafür langsamer und am teuersten.")
+}
+
+/** Aufgaben, für die man eine feste App wählen kann. */
+enum class AppArt(val id: String, val titel: String, val erklaerung: String) {
+    MUSIK("musik", "Musik", "„Musik an“ startet diese App"),
+    KARTEN("karten", "Routen", "„Navigiere nach …“ öffnet diese Karten-App"),
+    UHR("uhr", "Wecker und Timer", "Stellt Wecker und Timer in dieser Uhr-App"),
+    BROWSER("browser", "Links", "Öffnet Links aus deinen eigenen Befehlen")
+}
+
 class Einstellungen(ctx: Context) {
     private val p = ctx.getSharedPreferences("einstellungen", Context.MODE_PRIVATE)
 
@@ -49,6 +63,22 @@ class Einstellungen(ctx: Context) {
         get() = p.getBoolean("soll_hoeren", false)
         set(v) = p.edit { putBoolean("soll_hoeren", v) }
 
+    /** Paketname der gewählten App, oder null: Android entscheidet. */
+    fun app(a: AppArt): String? = p.getString("app_${a.id}", null)
+    fun setze(a: AppArt, paket: String?) = p.edit { if (paket == null) remove("app_${a.id}") else putString("app_${a.id}", paket) }
+
+    /** Nach jeder gesprochenen Frage kurz ohne Weckwort weiterhören. */
+    var hintereinander: Boolean
+        get() = p.getBoolean("hintereinander", true)
+        set(v) = p.edit { putBoolean("hintereinander", v) }
+
+    var handyModell: Modellwahl
+        get() = Modellwahl.entries.find { it.name == p.getString("handymodell", null) } ?: Modellwahl.GENAU
+        set(v) = p.edit { putString("handymodell", v.name) }
+    var cloudModell: CloudModell
+        get() = CloudModell.entries.find { it.name == p.getString("cloudmodell", null) } ?: CloudModell.OPUS
+        set(v) = p.edit { putString("cloudmodell", v.name) }
+
     var helfer: HelferArt
         get() = HelferArt.entries.find { it.name == p.getString("helfer", null) } ?: HelferArt.KEINER
         set(v) = p.edit { putString("helfer", v.name) }
@@ -56,6 +86,14 @@ class Einstellungen(ctx: Context) {
     var saetze: List<EigenerSatz>
         get() = p.getString("saetze", null)?.let { runCatching { EigenerSatz.ausJson(it) }.getOrNull() } ?: emptyList()
         set(v) = p.edit { putString("saetze", EigenerSatz.zuJson(v)) }
+
+    /** Für die Sicherung. Nur Text, Zahlen und Ja/Nein kommen vor. */
+    fun alles(): Map<String, Any> = p.all.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
+    /** Ersetzt alles außer [bleibt]. Falsche Typen fliegen raus, sonst stürzt die App beim Lesen ab. */
+    fun ersetze(neu: Map<String, Any>, bleibt: Set<String>) = p.edit {
+        p.all.keys.filter { it !in bleibt }.forEach { remove(it) }
+        for ((k, v) in neu) if (k in WAHRHEIT) { if (v is Boolean) putBoolean(k, v) } else if (v is String) putString(k, v)
+    }
 
     /** Der Cloud-Schlüssel liegt nur verschlüsselt auf dem Handy; der Hauptschlüssel verlässt den Android-Keystore nie. */
     var cloudSchluessel: String?
@@ -78,5 +116,5 @@ class Einstellungen(ctx: Context) {
         }.generateKey()
     }
 
-    private companion object { const val ART = "AES/GCM/NoPadding" }
+    private companion object { const val ART = "AES/GCM/NoPadding"; val WAHRHEIT = setOf("updates_suchen", "hintereinander") }
 }

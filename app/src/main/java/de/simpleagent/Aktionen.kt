@@ -48,7 +48,7 @@ class Aktionen(private val ctx: Context) {
                 val name = b.text.takeIf { it.isNotEmpty() }?.let { " für $it" }.orEmpty()
                 Plan(z, "Timer über ${Zeit.sagDauer(s)}$name stellen") {
                     starte(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, s).putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-                        .apply { if (b.text.isNotEmpty()) putExtra(AlarmClock.EXTRA_MESSAGE, b.text) }, "Timer über ${Zeit.sagDauer(s)}$name läuft.", "eine Uhr-App")
+                        .apply { if (b.text.isNotEmpty()) putExtra(AlarmClock.EXTRA_MESSAGE, b.text) }, "Timer über ${Zeit.sagDauer(s)}$name läuft.", "eine Uhr-App", AppArt.UHR)
                 }
             }
             "wecker" -> {
@@ -59,7 +59,7 @@ class Aktionen(private val ctx: Context) {
                 val wann = "${Zeit.sag(tag, jetzt.toLocalDate())} um ${Zeit.sag(uhr)}"
                 Plan(z, "Wecker für $wann stellen") {
                     starte(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, uhr.hour).putExtra(AlarmClock.EXTRA_MINUTES, uhr.minute)
-                        .putExtra(AlarmClock.EXTRA_SKIP_UI, true), "Wecker für $wann ist gestellt.", "eine Uhr-App")
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, true), "Wecker für $wann ist gestellt.", "eine Uhr-App", AppArt.UHR)
                 }
             }
             "termin_neu" -> termin(z, b, jetzt)
@@ -83,6 +83,7 @@ class Aktionen(private val ctx: Context) {
                     else -> Triple(KeyEvent.KEYCODE_MEDIA_PLAY, "Musik starten", "Musik startet.")
                 }
                 Plan(z, was) {
+                    if (taste == KeyEvent.KEYCODE_MEDIA_PLAY) Assistent.e.app(AppArt.MUSIK)?.let { p -> musikApp(p)?.let { return@Plan it } }
                     val am = ctx.getSystemService(AudioManager::class.java)
                     for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) am.dispatchMediaKeyEvent(KeyEvent(a, taste))
                     danach
@@ -92,22 +93,30 @@ class Aktionen(private val ctx: Context) {
                 val ziel = if (b.text.lowercase() in setOf("hause", "nach hause")) "Zuhause" else b.text
                 if (ziel.isBlank()) throw Hinweis("Das Ziel habe ich nicht verstanden.")
                 Plan(z, "Route zu $ziel starten") {
-                    val q = Uri.encode(ziel); val maps = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q"))
+                    val q = Uri.encode(ziel)
+                    // Nicht jede Karten-App kennt den Navigations-Link von Google, aber alle den Orts-Link.
+                    Assistent.e.app(AppArt.KARTEN)?.let { p ->
+                        for (l in listOf("google.navigation:q=$q", "geo:0,0?q=$q")) {
+                            val i = Intent(Intent.ACTION_VIEW, Uri.parse(l)).setPackage(p)
+                            if (i.resolveActivity(ctx.packageManager) != null) return@Plan starte(i, "Route zu $ziel.", "eine Karten-App")
+                        }
+                    }
+                    val maps = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q"))
                     val i = if (maps.resolveActivity(ctx.packageManager) != null) maps else Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q"))
                     starte(i, "Route zu $ziel.", "eine Karten-App")
                 }
             }
             // Android kennt zum Ausschalten nur "den nächsten oder gerade klingelnden". Den Rest zeigt die Uhr-App zur Auswahl.
             "wecker_aus" -> Plan(z, "Den nächsten Wecker ausschalten") {
-                starte(Intent(AlarmClock.ACTION_DISMISS_ALARM).putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_NEXT), "Die Uhr-App schaltet den nächsten Wecker aus.", "eine passende Uhr-App")
+                starte(Intent(AlarmClock.ACTION_DISMISS_ALARM).putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_NEXT), "Die Uhr-App schaltet den nächsten Wecker aus.", "eine passende Uhr-App", AppArt.UHR)
             }
             "timer_aus" -> Plan(z, "Timer beenden") {
                 val i = Intent("android.intent.action.DISMISS_TIMER") // Erst ab Android 9, ältere Uhren zeigen die Liste.
-                if (i.resolveActivity(ctx.packageManager) != null) starte(i, "Die Uhr-App beendet den Timer.", "eine Uhr-App")
-                else starte(Intent(AlarmClock.ACTION_SHOW_TIMERS), "Hier sind deine Timer.", "eine passende Uhr-App")
+                if (i.resolveActivity(ctx.packageManager) != null) starte(i, "Die Uhr-App beendet den Timer.", "eine Uhr-App", AppArt.UHR)
+                else starte(Intent(AlarmClock.ACTION_SHOW_TIMERS), "Hier sind deine Timer.", "eine passende Uhr-App", AppArt.UHR)
             }
-            "wecker_zeigen" -> Plan(z, "Wecker zeigen") { starte(Intent(AlarmClock.ACTION_SHOW_ALARMS), "Hier sind deine Wecker.", "eine Uhr-App") }
-            "timer_zeigen" -> Plan(z, "Timer zeigen") { starte(Intent(AlarmClock.ACTION_SHOW_TIMERS), "Hier sind deine Timer.", "eine passende Uhr-App") }
+            "wecker_zeigen" -> Plan(z, "Wecker zeigen") { starte(Intent(AlarmClock.ACTION_SHOW_ALARMS), "Hier sind deine Wecker.", "eine Uhr-App", AppArt.UHR) }
+            "timer_zeigen" -> Plan(z, "Timer zeigen") { starte(Intent(AlarmClock.ACTION_SHOW_TIMERS), "Hier sind deine Timer.", "eine passende Uhr-App", AppArt.UHR) }
             "wetter" -> {
                 val ort = b.text.ifBlank { Assistent.e.wetterort }.ifBlank { throw Hinweis("Für welchen Ort? Sag zum Beispiel: Wetter in Köln. Oder trag deinen Ort in der App unter System ein.") }
                 val heute = jetzt.toLocalDate(); val tag = Zeit.nurTag(b.zeit, heute) ?: heute
@@ -123,7 +132,7 @@ class Aktionen(private val ctx: Context) {
             Schritt.Art.LINK -> {
                 val u = Uri.parse(t)
                 if (u.scheme == null || u.scheme in setOf("file", "content", "intent", "javascript")) throw Hinweis("Der Link in deinem Befehl ist ungültig.")
-                Plan(Zugriffe.LINKS, "${u.host ?: u.scheme} öffnen") { starte(Intent(Intent.ACTION_VIEW, u), "Ist offen.", "eine passende App") }
+                Plan(Zugriffe.LINKS, "${u.host ?: u.scheme} öffnen") { starte(Intent(Intent.ACTION_VIEW, u), "Ist offen.", "eine passende App", AppArt.BROWSER) }
             }
             Schritt.Art.WEB -> {
                 val u = runCatching { URL(t) }.getOrNull()?.takeIf { it.protocol in setOf("http", "https") } ?: throw Hinweis("Die Web-Adresse in deinem Befehl ist ungültig.")
@@ -143,7 +152,9 @@ class Aktionen(private val ctx: Context) {
      * Android lässt Apps aus dem Hintergrund nichts öffnen, außer mit "Über anderen Apps anzeigen".
      * Fehlt das Recht, kommt eine Benachrichtigung zum Antippen statt einer falschen Erfolgsmeldung.
      */
-    private fun starte(i: Intent, gut: String, wer: String): String {
+    private fun starte(i: Intent, gut: String, wer: String, art: AppArt? = null): String {
+        // Die gewählte App nur, wenn sie noch da ist und das kann. Sonst entscheidet Android.
+        art?.let { Assistent.e.app(it) }?.let { p -> i.setPackage(p); if (i.resolveActivity(ctx.packageManager) == null) i.setPackage(null) }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (i.resolveActivity(ctx.packageManager) == null) return "Dafür fehlt $wer auf dem Handy."
         if (MainActivity.sichtbar || Settings.canDrawOverlays(ctx)) {
@@ -153,6 +164,37 @@ class Aktionen(private val ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java).notify(3, Notification.Builder(ctx, Assistent.KANAL_FRAGE)
             .setSmallIcon(R.drawable.ic_mic).setContentTitle("Zum Ausführen antippen").setContentText(gut).setContentIntent(pi).setAutoCancel(true).build())
         return "Tippe zum Ausführen auf die Benachrichtigung."
+    }
+
+    /** Startet Musik in der gewählten App, oder null, wenn sie das nicht anbietet. */
+    private fun musikApp(p: String): String? {
+        val pm = ctx.packageManager; val name = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrNull() ?: return null
+        // Leere Suche heißt laut Android: Spiel irgendetwas Passendes.
+        val i = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(p)
+            .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*").putExtra(android.app.SearchManager.QUERY, "")
+        if (i.resolveActivity(pm) != null) return starte(i, "$name startet.", name)
+        val r = pm.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(p), 0).firstOrNull()?.activityInfo
+        if (r != null) {
+            for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) ctx.sendOrderedBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON)
+                .setComponent(ComponentName(r.packageName, r.name)).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(a, KeyEvent.KEYCODE_MEDIA_PLAY)), null)
+            return "$name startet."
+        }
+        return pm.getLaunchIntentForPackage(p)?.let { starte(it, "$name ist offen.", name) }
+    }
+
+    /** Apps, die für [a] infrage kommen: Paketname und Name. */
+    fun auswahl(a: AppArt): List<Pair<String, String>> {
+        val pm = ctx.packageManager
+        fun fenster(i: Intent) = pm.queryIntentActivities(i, PackageManager.MATCH_ALL).map { it.activityInfo.packageName }
+        val l = when (a) {
+            AppArt.MUSIK -> fenster(Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)) +
+                pm.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON), 0).map { it.activityInfo.packageName } + fenster(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC))
+            AppArt.KARTEN -> fenster(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=Berlin"))) + fenster(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=Berlin")))
+            AppArt.UHR -> fenster(Intent(AlarmClock.ACTION_SET_ALARM)) + fenster(Intent(AlarmClock.ACTION_SET_TIMER))
+            AppArt.BROWSER -> fenster(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org")).addCategory(Intent.CATEGORY_BROWSABLE))
+        }
+        return l.distinct().filter { it != ctx.packageName && pm.getLaunchIntentForPackage(it) != null }
+            .map { it to pm.getApplicationLabel(pm.getApplicationInfo(it, 0)).toString() }.sortedBy { it.second.lowercase() }
     }
 
     // ---------- Kalender ----------

@@ -13,31 +13,39 @@ import java.security.MessageDigest
 /** Brücke zu llama.cpp (nativ.cpp). Texte gehen als UTF-8-Bytes, JNI-Strings würden Emojis zerstören. */
 object Llama {
     @JvmStatic external fun lade(ordner: ByteArray, datei: ByteArray): Long
-    @JvmStatic external fun antworte(p: Long, vorspann: ByteArray, frage: ByteArray, grammatik: ByteArray, hoechstens: Int): ByteArray
+    @JvmStatic external fun vorwaermen(p: Long, vorspann: ByteArray, lager: ByteArray)
+    @JvmStatic external fun antworte(p: Long, vorspann: ByteArray, lager: ByteArray, frage: ByteArray, grammatik: ByteArray, hoechstens: Int): ByteArray
     @JvmStatic external fun frei(p: Long)
 }
 
-/** Das stärkere Modell auf dem Handy. Wird einmal geladen und per Prüfsumme geprüft. */
-object HandyModell {
-    const val NAME = "Qwen3.5 2B"
-    const val GROESSE = 1_280_835_840L
-    private const val PRUEFSUMME = "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223"
-    private const val LAGER = "ai/qwen3.5"
+/** [arbeitsspeicher]: So viel sollte das Handy insgesamt haben. Die Dateien liegen im öffentlichen Lager von Docker. */
+enum class Modellwahl(val titel: String, val erklaerung: String, val lager: String, val groesse: Long, val pruefsumme: String, val arbeitsspeicher: Long) {
+    SCHNELL("Schnell", "Kurze Antworten in etwa der halben Zeit, macht aber mehr Fehler.", "ai/qwen3.5", 532_517_120, "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517", 3_000_000_000),
+    GENAU("Genau", "Versteht am meisten, braucht dafür länger.", "ai/qwen3.5", 1_280_835_840, "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223", 5_000_000_000);
 
-    private fun datei(ctx: Context) = File(ctx.noBackupFilesDir, "modell-${PRUEFSUMME.take(12)}.gguf")
-    fun da(ctx: Context) = datei(ctx).length() == GROESSE
-    fun loesche(ctx: Context) { entlade(); datei(ctx).delete(); teil(ctx).delete() }
-    private fun teil(ctx: Context) = File(ctx.noBackupFilesDir, "modell.teil")
-    fun genugSpeicher(ctx: Context) = ActivityManager.MemoryInfo().also { ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem > 5_000_000_000L
+    val kennung get() = pruefsumme.take(12)
+}
+
+/** Das stärkere Modell auf dem Handy. Jedes wird einmal geladen und per Prüfsumme geprüft. */
+object HandyModell {
+    private fun datei(ctx: Context, w: Modellwahl) = File(ctx.noBackupFilesDir, "modell-${w.kennung}.gguf")
+    fun da(ctx: Context, w: Modellwahl) = datei(ctx, w).length() == w.groesse
+    /** Der Teil-Download gehört immer zu einem bestimmten Modell. */
+    private fun teil(ctx: Context, w: Modellwahl) = File(ctx.noBackupFilesDir, "modell-${w.kennung}.teil")
+    private fun staende(ctx: Context, w: Modellwahl) = ctx.noBackupFilesDir.listFiles { f -> f.name.startsWith("stand-${w.kennung}") }.orEmpty()
+    fun loesche(ctx: Context, w: Modellwahl) { if (geladen == w) entlade(); datei(ctx, w).delete(); teil(ctx, w).delete(); staende(ctx, w).forEach { it.delete() } }
+    fun genugSpeicher(ctx: Context, w: Modellwahl) = ActivityManager.MemoryInfo().also { ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem > w.arbeitsspeicher
 
     /** Setzt abgebrochene Downloads fort. */
-    fun ladeHerunter(ctx: Context, stand: (Float) -> Unit) {
-        val t = teil(ctx)
-        if (t.length() > GROESSE) t.delete()
-        if (t.length() < GROESSE) {
-            if (ctx.noBackupFilesDir.usableSpace < GROESSE - t.length() + 200_000_000) throw IOException("Zu wenig Speicherplatz, es fehlen etwa 1,5 GB.")
-            val marke = JSONObject(URL("https://auth.docker.io/token?service=registry.docker.io&scope=repository:$LAGER:pull").readText()).getString("token")
-            val c = URL("https://registry-1.docker.io/v2/$LAGER/blobs/sha256:$PRUEFSUMME").openConnection() as HttpURLConnection
+    fun ladeHerunter(ctx: Context, w: Modellwahl, stand: (Float) -> Unit) {
+        val groesse = w.groesse; val summe = w.pruefsumme; val lager = w.lager
+        File(ctx.noBackupFilesDir, "modell.teil").delete() // Rest aus alten Versionen
+        val t = teil(ctx, w)
+        if (t.length() > groesse) t.delete()
+        if (t.length() < groesse) {
+            if (ctx.noBackupFilesDir.usableSpace < groesse - t.length() + 200_000_000) throw IOException("Zu wenig Speicherplatz, gebraucht werden etwa ${groesse / 1_000_000 + 200} MB.")
+            val marke = JSONObject(URL("https://auth.docker.io/token?service=registry.docker.io&scope=repository:$lager:pull").readText()).getString("token")
+            val c = URL("https://registry-1.docker.io/v2/$lager/blobs/sha256:$summe").openConnection() as HttpURLConnection
             // Erst selbst weiterleiten: der Speicher-Server darf das Token nicht bekommen.
             c.instanceFollowRedirects = false; c.setRequestProperty("Authorization", "Bearer $marke"); c.connectTimeout = 20_000; c.readTimeout = 30_000
             val ziel = if (c.responseCode in 300..399) c.getHeaderField("Location") else throw IOException("Download nicht möglich (${c.responseCode})")
@@ -52,48 +60,67 @@ object HandyModell {
                 while (true) {
                     val k = e.read(b); if (k < 0) break
                     a.write(b, 0, k); n += k
-                    val pz = (n * 100 / GROESSE).toInt(); if (pz != alt) { alt = pz; stand(n.toFloat() / GROESSE) }
+                    val pz = (n * 100 / groesse).toInt(); if (pz != alt) { alt = pz; stand(n.toFloat() / groesse) }
                 }
             } }
         }
         val h = MessageDigest.getInstance("SHA-256")
         t.inputStream().use { e -> val b = ByteArray(1 shl 18); while (true) { val k = e.read(b); if (k < 0) break; h.update(b, 0, k) } }
-        if (h.digest().joinToString("") { "%02x".format(it) } != PRUEFSUMME) { t.delete(); throw IOException("Die Datei kam beschädigt an. Bitte noch einmal laden.") }
-        if (!t.renameTo(datei(ctx))) throw IOException("Speichern fehlgeschlagen")
+        if (h.digest().joinToString("") { "%02x".format(it) } != summe) { t.delete(); throw IOException("Die Datei kam beschädigt an. Bitte noch einmal laden.") }
+        if (!t.renameTo(datei(ctx, w))) throw IOException("Speichern fehlgeschlagen")
     }
 
     private var p = 0L
+    private var geladen: Modellwahl? = null
 
-    @Synchronized fun antworte(ctx: Context, vorspann: String, frage: String, grammatik: String, hoechstens: Int): String {
-        if (p == 0L) {
-            System.loadLibrary("nativ")
-            p = Llama.lade(ctx.applicationInfo.nativeLibraryDir.toByteArray(), datei(ctx).path.toByteArray())
-        }
-        return String(Llama.antworte(p, vorspann.toByteArray(), frage.toByteArray(), grammatik.toByteArray(), hoechstens)).trim()
+    private fun lade(ctx: Context, w: Modellwahl) {
+        if (geladen != w) entlade()
+        if (p != 0L) return
+        System.loadLibrary("nativ")
+        p = Llama.lade(ctx.applicationInfo.nativeLibraryDir.toByteArray(), datei(ctx, w).path.toByteArray()); geladen = w
+    }
+
+    /** Hier liegt der gelesene Vorspann. Neue App-Version oder neuer Text: neue Datei, die alte verschwindet. */
+    private fun lager(ctx: Context, w: Modellwahl, vorspann: String): ByteArray {
+        val h = MessageDigest.getInstance("SHA-256").digest(vorspann.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+        val v = "stand-${w.kennung}-${BuildConfig.VERSION_CODE}-"
+        staende(ctx, w).filter { !it.name.startsWith(v) }.forEach { it.delete() }
+        return File(ctx.noBackupFilesDir, "$v$h").path.toByteArray()
+    }
+
+    @Synchronized fun antworte(ctx: Context, w: Modellwahl, vorspann: String, frage: String, grammatik: String, hoechstens: Int): String {
+        lade(ctx, w)
+        return String(Llama.antworte(p, vorspann.toByteArray(), lager(ctx, w, vorspann), frage.toByteArray(), grammatik.toByteArray(), hoechstens)).trim()
+    }
+
+    @Synchronized fun waermeVor(ctx: Context, w: Modellwahl, vorspanne: List<String>) {
+        lade(ctx, w); vorspanne.forEach { Llama.vorwaermen(p, it.toByteArray(), lager(ctx, w, it)) }
     }
 
     /** Gibt den Arbeitsspeicher wieder frei. */
-    @Synchronized fun entlade() { if (p != 0L) Llama.frei(p); p = 0 }
+    @Synchronized fun entlade() { if (p != 0L) Llama.frei(p); p = 0; geladen = null }
 }
 
 class HandyHelfer(private val ctx: Context) : Helfer {
+    override val weg = Weg.HANDY
     override val zugriff = null // Verlässt das Handy nicht.
     private fun lies(n: String) = ctx.assets.open(n).bufferedReader().readText().trim()
 
+    private val wahl = Assistent.e.handyModell
+    private val befehle get() = zug("system", lies("prompt.txt")) + lies("beispiele.txt").lines().chunked(2).joinToString("") { (f, a) -> zug("user", f) + zug("assistant", STILL + a) }
+    private val reden = zug("system", "Du bist ein Sprachassistent auf einem Handy. Antworte auf Deutsch in höchstens zwei kurzen Sätzen, ohne Formatierung. " +
+        "Du kannst nichts nachschlagen und hier nichts ausführen. Wenn du etwas nicht weißt oder nicht kannst, sag das offen.")
+
+    /** Lädt das Modell schon, während der Nutzer noch spricht. */
+    fun bereite() { if (HandyModell.da(ctx, wahl)) HandyModell.waermeVor(ctx, wahl, listOf(befehle, reden)) }
+
     override fun hilf(satz: String, apps: List<EigeneApp>): Hilfe {
-        if (!HandyModell.da(ctx)) throw Hinweis("Das Handy-Modell ist noch nicht geladen. Das geht in der App unter KI.")
+        if (!HandyModell.da(ctx, wahl)) throw Hinweis("Das Handy-Modell „${wahl.titel}“ ist noch nicht geladen. Das geht in der App unter KI.")
         val sauber = satz.replace("<|", "< |")
         try {
-            val b = lies("beispiele.txt").lines()
-            val verlauf = b.chunked(2).joinToString("") { (f, a) -> zug("user", f) + zug("assistant", STILL + a) }
-            val befehl = Befehl.ausJson(HandyModell.antworte(ctx,
-                zug("system", lies("prompt.txt")) + verlauf, zug("user", sauber.lowercase()) + "<|im_start|>assistant\n$STILL", lies("befehl.gbnf"), 120))
+            val befehl = Befehl.ausJson(HandyModell.antworte(ctx, wahl, befehle, zug("user", sauber.lowercase()) + "<|im_start|>assistant\n$STILL", lies("befehl.gbnf"), 120))
             if (befehl != null && befehl.aktion in Befehl.AKTIONEN) return Hilfe("", listOf(befehl))
-            val text = HandyModell.antworte(ctx, zug("system",
-                "Du bist ein Sprachassistent auf einem Handy. Antworte auf Deutsch in höchstens drei kurzen Sätzen, ohne Formatierung. " +
-                    "Du kannst nichts nachschlagen und hier nichts ausführen. Wenn du etwas nicht weißt oder nicht kannst, sag das offen."),
-                zug("user", sauber) + "<|im_start|>assistant\n$STILL", "", 220)
-            return Hilfe(text, emptyList())
+            return Hilfe(HandyModell.antworte(ctx, wahl, reden, zug("user", sauber) + "<|im_start|>assistant\n$STILL", "", 160), emptyList())
         } catch (f: IllegalStateException) { throw Hinweis(f.message ?: "Das Handy-Modell ist gescheitert.") }
     }
 

@@ -3,6 +3,8 @@
 #include <jni.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -16,9 +18,8 @@ namespace {
 struct Modell {
     llama_model *m;
     llama_context *c;
-    // Zuletzt gelesener Vorspann samt Zustand: Anleitung und Beispiele sind bei jedem Satz gleich.
-    std::string vorn;
-    std::vector<uint8_t> stand;
+    // Gelesene Vorspanne samt Zustand: Anleitung und Beispiele sind bei jedem Satz gleich.
+    std::map<std::string, std::vector<uint8_t>> staende;
 };
 
 std::string text(JNIEnv *j, jbyteArray a) {
@@ -33,6 +34,39 @@ bool fuettere(llama_context *c, std::vector<llama_token> &t) {
     const int n = (int) llama_n_batch(c);
     for (int i = 0; i < (int) t.size(); i += n)
         if (llama_decode(c, llama_batch_get_one(t.data() + i, std::min(n, (int) t.size() - i)))) return false;
+    return true;
+}
+
+/**
+ * Bringt das Modell in den Zustand nach dem Vorspann. Lesen dauert auf dem Handy viele Sekunden, darum bleibt der Zustand
+ * im Speicher und in [datei]. Der Dateiname hängt an Modell und Text; passt der Inhalt nicht, wird neu gelesen.
+ */
+bool vorbereitet(Modell *x, const std::string &vorn, const std::string &datei, std::vector<llama_token> &t) {
+    auto leer = [&] { llama_memory_clear(llama_get_memory(x->c), true); };
+    leer();
+    auto alt = x->staende.find(vorn);
+    if (alt != x->staende.end()) {
+        if (llama_state_seq_set_data(x->c, alt->second.data(), alt->second.size(), 0)) return true;
+        leer();
+    }
+    bool da = false;
+    if (!datei.empty()) {
+        std::vector<llama_token> g(t.size() + 1);
+        size_t n = 0;
+        da = llama_state_seq_load_file(x->c, datei.c_str(), 0, g.data(), g.size(), &n) && n == t.size() && std::equal(t.begin(), t.end(), g.begin());
+        if (!da) leer();
+    }
+    if (!da) {
+        if (!fuettere(x->c, t)) return false;
+        if (!datei.empty()) {
+            // Erst fertig schreiben, dann umbenennen: Eine halbe Datei darf nie gelten.
+            std::string neu = datei + ".neu";
+            if (llama_state_seq_save_file(x->c, neu.c_str(), 0, t.data(), t.size())) rename(neu.c_str(), datei.c_str()); else remove(neu.c_str());
+        }
+    }
+    std::vector<uint8_t> z(llama_state_seq_get_size(x->c, 0));
+    z.resize(llama_state_seq_get_data(x->c, z.data(), z.size(), 0));
+    x->staende[vorn] = std::move(z);
     return true;
 }
 
@@ -59,11 +93,11 @@ Java_de_simpleagent_Llama_lade(JNIEnv *j, jclass, jbyteArray ordner, jbyteArray 
     cp.n_threads = cp.n_threads_batch = std::max(2u, std::min(4u, std::thread::hardware_concurrency() / 2));
     llama_context *c = llama_init_from_model(m, cp);
     if (!c) { llama_model_free(m); wirf(j, "Zu wenig Speicher für das Modell."); return 0; }
-    return reinterpret_cast<jlong>(new Modell{m, c, {}, {}});
+    return reinterpret_cast<jlong>(new Modell{m, c, {}});
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_de_simpleagent_Llama_antworte(JNIEnv *j, jclass, jlong p, jbyteArray vorspann, jbyteArray frage, jbyteArray grammatik, jint hoechstens) {
+Java_de_simpleagent_Llama_antworte(JNIEnv *j, jclass, jlong p, jbyteArray vorspann, jbyteArray lager, jbyteArray frage, jbyteArray grammatik, jint hoechstens) {
     auto *x = reinterpret_cast<Modell *>(p);
     const llama_vocab *v = llama_model_get_vocab(x->m);
     std::string f = text(j, frage), g = text(j, grammatik), vorn = text(j, vorspann), aus;
@@ -75,17 +109,7 @@ Java_de_simpleagent_Llama_antworte(JNIEnv *j, jclass, jlong p, jbyteArray vorspa
     auto tv = zerlege(vorn), t = zerlege(f);
     if (t.empty() || (int) (tv.size() + t.size()) + hoechstens > (int) llama_n_ctx(x->c)) { wirf(j, "Der Text ist zu lang."); return nullptr; }
 
-    llama_memory_clear(llama_get_memory(x->c), true);
-    bool ok = true;
-    if (vorn != x->vorn || x->stand.empty() || !llama_state_seq_set_data(x->c, x->stand.data(), x->stand.size(), 0)) {
-        llama_memory_clear(llama_get_memory(x->c), true);
-        ok = fuettere(x->c, tv);
-        if (ok) {
-            x->stand.resize(llama_state_seq_get_size(x->c, 0));
-            x->stand.resize(llama_state_seq_get_data(x->c, x->stand.data(), x->stand.size(), 0));
-            x->vorn = vorn;
-        }
-    }
+    bool ok = vorbereitet(x, vorn, text(j, lager), tv);
     llama_sampler *s = llama_sampler_chain_init(llama_sampler_chain_default_params());
     if (!g.empty()) {
         llama_sampler *gs = llama_sampler_init_grammar(v, g.c_str(), "root");
@@ -109,6 +133,18 @@ Java_de_simpleagent_Llama_antworte(JNIEnv *j, jclass, jlong p, jbyteArray vorspa
     jbyteArray r = j->NewByteArray((jsize) aus.size());
     j->SetByteArrayRegion(r, 0, (jsize) aus.size(), reinterpret_cast<const jbyte *>(aus.data()));
     return r;
+}
+
+/** Liest nur den Vorspann, damit die nächste Frage sofort dran ist. */
+extern "C" JNIEXPORT void JNICALL
+Java_de_simpleagent_Llama_vorwaermen(JNIEnv *j, jclass, jlong p, jbyteArray vorspann, jbyteArray lager) {
+    auto *x = reinterpret_cast<Modell *>(p);
+    std::string vorn = text(j, vorspann);
+    if (x->staende.count(vorn)) return;
+    std::vector<llama_token> t(vorn.size() + 8);
+    t.resize(std::max(0, llama_tokenize(llama_model_get_vocab(x->m), vorn.data(), (int) vorn.size(), t.data(), (int) t.size(), false, true)));
+    if (t.empty() || t.size() >= llama_n_ctx(x->c)) return;
+    vorbereitet(x, vorn, text(j, lager), t);
 }
 
 extern "C" JNIEXPORT void JNICALL

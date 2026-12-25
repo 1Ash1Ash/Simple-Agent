@@ -13,6 +13,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import de.simpleagent.kern.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.time.LocalDateTime
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -22,7 +26,16 @@ class SimpleAgentApp : Application() {
     override fun onCreate() { super.onCreate(); Assistent.start(this) }
 }
 
-data class Eintrag(val zeit: java.time.LocalTime, val ich: String, val er: String)
+/** Eine Zeile im Verlauf. [weg]: Wer geantwortet hat und wie lange es dauerte, Rückfragen und Vorlesen nicht mitgerechnet. */
+data class Eintrag(val nr: Long, val zeit: LocalDateTime, val ich: String, val er: String = "", val weg: String = "", val stand: Stand = Stand.FERTIG) {
+    enum class Stand { WARTET, LAEUFT, FERTIG }
+
+    companion object {
+        fun zuJson(l: List<Eintrag>) = JSONArray(l.filter { it.stand == Stand.FERTIG }.map { JSONObject().put("zeit", it.zeit.toString()).put("ich", it.ich).put("er", it.er).put("weg", it.weg) })
+        fun ausJson(a: JSONArray, nr: () -> Long) = (0 until a.length()).mapNotNull { i -> runCatching {
+            a.getJSONObject(i).let { Eintrag(nr(), LocalDateTime.parse(it.getString("zeit")), it.getString("ich"), it.getString("er"), it.optString("weg")) } }.getOrNull() }
+    }
+}
 
 /** Verbindet Hören, Gehirn, Rückfragen und Sprechen. Es gibt genau einen. */
 @SuppressLint("StaticFieldLeak") // Hält nur den Application-Context.
@@ -34,6 +47,9 @@ object Assistent : Umgebung {
     private lateinit var aktionen: Aktionen
     private val erkenner by lazy { Erkenner(ctx.assets.open("erkenner.bin")) }
     private val arbeit = Executors.newSingleThreadExecutor()
+    /** Spricht der Reihe nach, damit die nächste Frage schon bearbeitet werden kann. */
+    private val mund = Executors.newSingleThreadExecutor()
+    private val vorab = Executors.newSingleThreadExecutor()
     private val aufraeumen = Executors.newSingleThreadScheduledExecutor()
     private var entladen: java.util.concurrent.ScheduledFuture<*>? = null
 
@@ -43,10 +59,16 @@ object Assistent : Umgebung {
     val verlauf = mutableStateListOf<Eintrag>()
     @Volatile private var antwort: CompletableFuture<Boolean?>? = null
     @Volatile var spricht = false; private set
-    private var offen: Nachfrage? = null
-    private var offenBis = 0L
+    @Volatile private var offen: Nachfrage? = null
+    @Volatile private var offenBis = 0L
     /** Der Dienst soll ohne neues Weckwort auf die Antwort warten. */
     @Volatile var nachhaken = false
+    /** Nach der Antwort noch kurz weiterhören, für die nächste Frage. */
+    @Volatile var weiter = false
+    /** Der Dienst nimmt gerade eine Frage auf. */
+    @Volatile var ohr = false; set(v) { if (field != v) { field = v; zeige() } }
+    /** Der Nutzer spricht gerade. Dann warte ich mit dem Vorlesen. */
+    @Volatile var redest = false
     val wartetAufJa get() = antwort != null
 
     private const val NOCHMAL = "Das war undeutlich. Sag bitte „Einverstanden“ oder „Nein, bitte nicht“."
@@ -54,7 +76,7 @@ object Assistent : Umgebung {
     const val KANAL_FRAGE = "frage"
 
     fun start(c: Context) {
-        ctx = c.applicationContext; e = Einstellungen(ctx); aktionen = Aktionen(ctx)
+        ctx = c.applicationContext; e = Einstellungen(ctx); aktionen = Aktionen(ctx); ladeVerlauf()
         ctx.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
             NotificationChannel(KANAL_DIENST, "Zuhören", NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(KANAL_FRAGE, "Rückfragen", NotificationManager.IMPORTANCE_HIGH),
@@ -65,32 +87,91 @@ object Assistent : Umgebung {
     private fun Context.mainExecutor_() = androidx.core.content.ContextCompat.getMainExecutor(this)
 
     private val laufend = java.util.concurrent.atomic.AtomicInteger()
-    /** Ein Befehl wird gerade bearbeitet oder beantwortet. */
+    /** Mindestens eine Frage wird gerade bearbeitet oder beantwortet. */
     val beschaeftigt get() = laufend.get() > 0
 
-    fun frage(satz: String, laut: Boolean) {
-        laufend.incrementAndGet()
-        haupt { zustand = Zustand.DENKT; mitschrift = satz }
-        arbeit.execute { try {
-            val davor = offen?.takeIf { System.currentTimeMillis() < offenBis }; offen = null
-            val a = try { Gehirn(this).antworte(satz, davor) } catch (f: Exception) {
-                android.util.Log.e("SimpleAgent", "Befehl gescheitert", f); Antwort("Das hat leider nicht geklappt.")
-            }
-            val r = a.text
-            haupt { verlauf.add(0, Eintrag(java.time.LocalTime.now().withNano(0), satz, r)); if (verlauf.size > 30) verlauf.removeAt(verlauf.lastIndex) }
-            if (laut) sprich(r)
-            if (a.offen != null) { offen = a.offen; offenBis = System.currentTimeMillis() + 30_000; nachhaken = laut && Dienst.laeuft }
-            haupt { mitschrift = ""; zustand = if (Dienst.laeuft) Zustand.WARTET else Zustand.AUS }
-            } finally { laufend.decrementAndGet() }
-            // Das große Modell belegt über 1 GB; nach zwei Minuten Ruhe wieder freigeben.
-            entladen?.cancel(false); entladen = aufraeumen.schedule({ HandyModell.entlade() }, 2, TimeUnit.MINUTES)
+    /** Hören geht vor: Man soll sehen, dass die nächste Frage schon aufgenommen wird, während die vorige läuft. */
+    fun zeige() = haupt {
+        zustand = when {
+            spricht -> Zustand.SPRICHT
+            Dienst.laeuft && (ohr || wartetAufJa) -> Zustand.HOERT
+            beschaeftigt -> Zustand.DENKT
+            Dienst.laeuft -> Zustand.WARTET
+            else -> Zustand.AUS
         }
     }
 
-    private fun sprich(t: String) {
-        haupt { zustand = Zustand.SPRICHT }
-        spricht = true
-        try { Stimme.sprich(ctx, t) } catch (f: Exception) { android.util.Log.e("SimpleAgent", "Stimme", f) } finally { spricht = false }
+    // ---------- Verlauf ----------
+
+    private const val HOECHSTENS = 300
+    private val zaehler = java.util.concurrent.atomic.AtomicLong()
+    private val datei get() = File(ctx.filesDir, "verlauf.json")
+
+    private fun ladeVerlauf() {
+        verlauf.clear()
+        runCatching { if (datei.exists()) verlauf.addAll(Eintrag.ausJson(JSONArray(datei.readText())) { zaehler.incrementAndGet() }) }
+    }
+    /** Nur im Hauptfaden aufrufen. */
+    private fun merke() {
+        while (verlauf.size > HOECHSTENS) verlauf.removeAt(verlauf.lastIndex)
+        val t = Eintrag.zuJson(verlauf.toList()).toString(); val f = datei
+        aufraeumen.execute { runCatching { val neu = File(f.path + ".neu"); neu.writeText(t); neu.renameTo(f) } }
+    }
+    private fun aendere(nr: Long, tu: (Eintrag) -> Eintrag) = haupt { val i = verlauf.indexOfFirst { it.nr == nr }; if (i >= 0) { verlauf[i] = tu(verlauf[i]); merke() } }
+    fun leereVerlauf() = haupt { verlauf.removeAll { it.stand == Eintrag.Stand.FERTIG }; merke() }
+    fun ersetzeVerlauf(a: JSONArray) = haupt { verlauf.removeAll { it.stand == Eintrag.Stand.FERTIG }; verlauf.addAll(Eintrag.ausJson(a) { zaehler.incrementAndGet() }); merke() }
+
+    // ---------- Fragen ----------
+
+    /** Nimmt eine Frage, die noch wartet, wieder aus der Liste. */
+    fun verwirf(nr: Long) = haupt { verlauf.removeAll { it.nr == nr && it.stand == Eintrag.Stand.WARTET }; weg.add(nr) }
+    private val weg = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+    /** Die Frage steht sofort im Verlauf und wartet dort, bis sie dran ist. [ohneRuf]: ohne Weckwort direkt nach einer anderen gesagt. */
+    fun frage(satz: String, laut: Boolean, ohneRuf: Boolean = false) {
+        laufend.incrementAndGet()
+        val nr = zaehler.incrementAndGet()
+        // Nur was nach der Gegenfrage kommt, kann sie beantworten. Schon wartende Fragen nicht.
+        val davor = offen?.takeIf { System.currentTimeMillis() < offenBis }; offen = null
+        haupt { mitschrift = ""; verlauf.add(0, Eintrag(nr, LocalDateTime.now().withNano(0), satz, stand = Eintrag.Stand.WARTET)) }
+        zeige()
+        arbeit.execute {
+            if (weg.remove(nr)) { laufend.decrementAndGet(); zeige(); return@execute }
+            aendere(nr) { it.copy(stand = Eintrag.Stand.LAEUFT) }
+            val beginn = System.nanoTime(); gewartet = 0
+            val a = try { Gehirn(this).antworte(satz, davor) } catch (f: Exception) {
+                android.util.Log.e("SimpleAgent", "Befehl gescheitert", f); Antwort("Das hat leider nicht geklappt.")
+            }
+            val pfad = (a.wege.joinToString(" + ") { it.text } + " · " + "%.1f s".format(java.util.Locale.GERMAN, (System.nanoTime() - beginn - gewartet) / 1e9)).removePrefix(" · ")
+            aendere(nr) { it.copy(er = a.text, weg = pfad, stand = Eintrag.Stand.FERTIG) }
+            if (a.offen != null) { offen = a.offen; offenBis = System.currentTimeMillis() + 30_000 }
+            // Was ohne Weckwort kam und kein Befehl war, galt wohl nicht mir: still bleiben und nicht weiter zuhören.
+            val still = !laut || ohneRuf && a.wege == listOf(Weg.KEINER)
+            mund.execute {
+                try {
+                    if (!still) { sag(a.text); if (a.offen != null) nachhaken = Dienst.laeuft else weiter = Dienst.laeuft && e.hintereinander }
+                } finally { laufend.decrementAndGet(); zeige() }
+            }
+            // Das große Modell belegt viel Arbeitsspeicher; nach fünf Minuten Ruhe wieder freigeben.
+            spaeterEntladen()
+        }
+    }
+
+    private fun spaeterEntladen() { entladen?.cancel(false); entladen = aufraeumen.schedule({ vorab.execute { HandyModell.entlade() } }, 5, TimeUnit.MINUTES) }
+
+    /** Lädt das Handy-Modell, sobald jemand ruft. Bis der Satz zu Ende ist, ist es meist schon bereit. */
+    fun bereite() {
+        if (e.helfer != HelferArt.HANDY) return
+        vorab.execute { try { HandyHelfer(ctx).bereite() } catch (f: Throwable) { android.util.Log.e("SimpleAgent", "Vorladen", f) } }
+        spaeterEntladen()
+    }
+
+    /** Nur im Faden [mund]. Fällt niemandem ins Wort. */
+    private fun sag(t: String) {
+        val bis = System.currentTimeMillis() + 12_000
+        while (redest && System.currentTimeMillis() < bis) Thread.sleep(50)
+        spricht = true; zeige()
+        try { Stimme.sprich(ctx, t) } catch (f: Exception) { android.util.Log.e("SimpleAgent", "Stimme", f) } finally { spricht = false; zeige() }
     }
 
     fun piep() = runCatching {
@@ -98,7 +179,7 @@ object Assistent : Umgebung {
         aufraeumen.schedule({ g.release() }, 400, TimeUnit.MILLISECONDS)
     }
 
-    fun fehler(t: String) = haupt { verlauf.add(0, Eintrag(java.time.LocalTime.now().withNano(0), "System", t)) }
+    fun fehler(t: String) = haupt { verlauf.add(0, Eintrag(zaehler.incrementAndGet(), LocalDateTime.now().withNano(0), "System", t)); merke() }
 
     fun beantworte(ja: Boolean) { antwort?.complete(ja) }
     /** Es wurde etwas gesagt, aber weder Ja noch Nein verstanden. */
@@ -108,6 +189,7 @@ object Assistent : Umgebung {
 
     override fun stufe(z: Zugriff) = e.stufe(z)
     override fun plane(b: Befehl) = aktionen.plane(b)
+    fun appAuswahl(a: AppArt) = aktionen.auswahl(a)
     override fun eigeneApps() = aktionen.eigeneApps()
     override fun planeEigene(app: EigeneApp, b: EigenerBefehl, text: String) = aktionen.planeEigene(app, b, text)
     override fun sofort(satz: String) = Sofort.antwort(satz, java.time.LocalDateTime.now()) {
@@ -119,10 +201,14 @@ object Assistent : Umgebung {
     override fun helfer(): Helfer? = when (e.helfer) {
         HelferArt.KEINER -> null
         HelferArt.HANDY -> HandyHelfer(ctx)
-        HelferArt.CLOUD -> CloudHelfer(e.cloudSchluessel)
+        HelferArt.CLOUD -> CloudHelfer(e.cloudSchluessel, e.cloudModell)
     }
 
+    /** So lange wurde auf ein Ja gewartet, in Nanosekunden. */
+    private var gewartet = 0L
+
     override fun frage(text: String): Boolean {
+        val seit = System.nanoTime()
         haupt { offeneFrage = text }
         val nm = ctx.getSystemService(NotificationManager::class.java)
         fun knopf(name: String, ja: Boolean) = Notification.Action.Builder(null, name, PendingIntent.getBroadcast(ctx, if (ja) 1 else 2,
@@ -134,12 +220,13 @@ object Assistent : Umgebung {
             // Ein einzelnes „Ja“ geht in der Spracherkennung oft unter, „Einverstanden“ kommt meist an.
             for (gesagt in listOf("$text Einverstanden?", NOCHMAL, NOCHMAL)) {
                 val f = CompletableFuture<Boolean?>(); antwort = f
-                if (Dienst.laeuft) { sprich(gesagt); haupt { zustand = Zustand.HOERT } }
+                if (Dienst.laeuft) mund.submit { redest = false; sag(gesagt) }.get()
+                zeige()
                 f.get(20, TimeUnit.SECONDS)?.let { return it }
             }
             return false
         } catch (_: TimeoutException) { return false } finally {
-            antwort = null; nm.cancel(2); haupt { offeneFrage = null; zustand = Zustand.DENKT }
+            gewartet += System.nanoTime() - seit; antwort = null; nm.cancel(2); haupt { offeneFrage = null }; zeige()
         }
     }
 }

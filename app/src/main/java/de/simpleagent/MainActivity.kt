@@ -271,7 +271,30 @@ internal fun farbeVon(z: Assistent.Zustand) = when (z) { Assistent.Zustand.AUS -
 
     Titel("Verlauf")
     if (Assistent.verlauf.isEmpty()) Karte { T("Noch keine Befehle. Probier „Wie spät ist es?“ oder „Was kannst du?“, das geht ohne Freigabe.", Grau) }
-    Assistent.verlauf.forEach { Karte { T("${it.zeit}  ${it.ich}", Cyan, 14, mono = true); T(it.er, gr = 17, m = Modifier.padding(top = 4.dp)) } }
+    var alleZeigen by rememberSaveable { mutableStateOf(false) }
+    (if (alleZeigen) Assistent.verlauf else Assistent.verlauf.take(30)).forEach { key(it.nr) { Zeile(it) } }
+    if (Assistent.verlauf.size > 30 && !alleZeigen) Knopf("Ältere zeigen", Modifier.padding(top = 6.dp)) { alleZeigen = true }
+    if (Assistent.verlauf.isNotEmpty()) {
+        var sicher by remember { mutableStateOf(false) }
+        T(if (sicher) "Wirklich löschen? Noch einmal tippen." else "Verlauf löschen", if (sicher) Rot else Grau, 15,
+            Modifier.clickable(role = Role.Button) { if (sicher) Assistent.leereVerlauf(); sicher = !sicher }.padding(vertical = 14.dp))
+    }
+}
+
+private val UHR = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+private val TAG = java.time.format.DateTimeFormatter.ofPattern("d.M. HH:mm")
+
+/** Eine Frage im Verlauf, auch wenn sie noch wartet oder läuft. */
+@Composable internal fun Zeile(z: Eintrag) = Karte(when (z.stand) { Eintrag.Stand.LAEUFT -> Gelb; Eintrag.Stand.WARTET -> Grau; else -> Linie }) {
+    T("${z.zeit.format(if (z.zeit.toLocalDate() == java.time.LocalDate.now()) UHR else TAG)}  ${z.ich}", Cyan, 14, mono = true)
+    when (z.stand) {
+        Eintrag.Stand.LAEUFT -> T("Läuft …", Gelb, 17, Modifier.padding(top = 4.dp), fett = true)
+        Eintrag.Stand.WARTET -> Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            T("Wartet", Grau, 17, fett = true)
+            T("Entfernen", Rot, 15, Modifier.clickable(role = Role.Button) { Assistent.verwirf(z.nr) }.padding(12.dp))
+        }
+        else -> { T(z.er, gr = 17, m = Modifier.padding(top = 4.dp)); if (z.weg.isNotEmpty()) T("» ${z.weg}", Rot, 13, Modifier.padding(top = 6.dp), mono = true) }
+    }
 }
 
 /** Zählt hoch, wenn man aus den Android-Einstellungen zurückkommt, damit Anzeigen stimmen. */
@@ -385,28 +408,38 @@ internal object Laden { var stand by mutableStateOf<Float?>(null); var fehler by
     Titel("Helfer für Schwieriges")
     Wahl(listOf(HelferArt.KEINER to "Keiner", HelferArt.HANDY to "Handy", HelferArt.CLOUD to "Cloud"), art) { art = it; e.helfer = it }
     if (art == HelferArt.HANDY) Karte {
-        var da by remember(Laden.stand) { mutableStateOf(HandyModell.da(ctx)) }
-        T(HandyModell.NAME, Hell, 18, fett = true)
-        T("Läuft nur auf deinem Handy, 1,3 GB. Braucht pro Antwort einige Sekunden und macht mehr Fehler als die Cloud.", Grau, 15)
-        if (!HandyModell.genugSpeicher(ctx)) T("Dein Handy hat wenig Arbeitsspeicher. Das Modell könnte zu groß sein.", Rot, 14, Modifier.padding(top = 6.dp))
+        var w by remember { mutableStateOf(e.handyModell) }
+        T("Welches Modell?", Hell, 18, fett = true); T("Läuft nur auf deinem Handy, auch ohne Internet.", Grau, 15)
+        Wahl(Modellwahl.entries.map { it to it.titel }, w) { w = it; e.handyModell = it; Assistent.bereite() }
+        var da by remember(Laden.stand, w) { mutableStateOf(HandyModell.da(ctx, w)) }
+        T("${w.erklaerung} Größe: ${w.groesse / 1_000_000} MB.", Grau, 15, Modifier.padding(top = 10.dp))
+        if (!HandyModell.genugSpeicher(ctx, w)) T("Dein Handy hat wenig Arbeitsspeicher. Das Modell könnte zu groß sein.", Rot, 14, Modifier.padding(top = 6.dp))
         Laden.fehler?.let { T(it, Rot, 14, Modifier.padding(top = 6.dp)) }
         val s = Laden.stand
         when {
             s != null -> Balken(s, if (s >= 1f) "Prüfe" else "Lade")
-            da -> Knopf("Modell löschen", Modifier.padding(top = 10.dp), Rot) { HandyModell.loesche(ctx); da = false }
+            da -> Knopf("Modell löschen", Modifier.padding(top = 10.dp), Rot) { HandyModell.loesche(ctx, w); da = false }
             else -> Knopf("Herunterladen (am besten im WLAN)", Modifier.padding(top = 10.dp), Rot, true) {
                 Laden.stand = 0f; Laden.fehler = null; val a = ctx.applicationContext
-                thread { try { HandyModell.ladeHerunter(a) { Laden.stand = it } } catch (f: Exception) { Laden.fehler = f.message ?: "Download fehlgeschlagen" } finally { Laden.stand = null } }
+                thread { try { HandyModell.ladeHerunter(a, w) { Laden.stand = it }; Assistent.bereite() } catch (f: Exception) { Laden.fehler = f.message ?: "Download fehlgeschlagen" } finally { Laden.stand = null } }
             }
         }
     }
     if (art == HelferArt.CLOUD) Karte {
         var k by remember { mutableStateOf("") }; var da by remember { mutableStateOf(e.cloudSchluessel != null) }
         T("Claude", Hell, 18, fett = true)
-        T("Versteht freie Sätze und mehrere Schritte. Kostet je Anfrage ein wenig Geld über deinen eigenen API-Schlüssel (console.anthropic.com). Geschickt wird nur der erkannte Satz, kein Ton.", Grau, 15, Modifier.padding(bottom = 10.dp))
+        T("Versteht freie Sätze und mehrere Schritte. Kostet je Anfrage ein wenig Geld über deinen eigenen API-Schlüssel (console.anthropic.com). Geschickt wird nur der erkannte Satz, kein Ton.", Grau, 15)
+        var c by remember { mutableStateOf(e.cloudModell) }
+        Wahl(CloudModell.entries.map { it to it.titel }, c) { c = it; e.cloudModell = it }
+        T(c.erklaerung, Grau, 15, Modifier.padding(vertical = 10.dp))
         if (da) { T("Schlüssel ist gespeichert.", Cyan, 14); Knopf("Schlüssel löschen", Modifier.padding(top = 10.dp), Rot) { e.cloudSchluessel = null; da = false } }
         else { Feld(k, "sk-ant-…", geheim = true) { k = it }; Knopf("Speichern", Modifier.padding(top = 10.dp), Rot, true, k.isNotBlank()) { e.cloudSchluessel = k; k = ""; da = e.cloudSchluessel != null } }
         T("Denk daran, „Cloud-KI“ unter Zugriffe freizugeben.", Grau, 15, Modifier.padding(top = 10.dp))
+    }
+    Titel("Mehrere Fragen")
+    Karte {
+        var h by remember { mutableStateOf(e.hintereinander) }
+        Schalter(h, "Nacheinander fragen", "Nach jeder Frage höre ich 5 Sekunden ohne Weckwort weiter. Die Fragen stehen im Verlauf und laufen der Reihe nach. Was in dieser Zeit gesagt wird, geht auch an den Helfer.") { h = it; e.hintereinander = it }
     }
     Titel("Weckwort")
     Karte {
@@ -444,6 +477,71 @@ internal object Laden { var stand by mutableStateOf<Float?>(null); var fehler by
     }
 }
 
+@Composable private fun AppWahl(a: AppArt) {
+    val e = Assistent.e
+    var alle by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var offen by remember { mutableStateOf(false) }; var jetzt by remember { mutableStateOf(e.app(a)) }
+    LaunchedEffect(Unit) { alle = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Assistent.appAuswahl(a) } }
+    val name = if (jetzt == null) "Automatisch" else alle?.let { l -> l.find { it.first == jetzt }?.second ?: "Nicht mehr installiert" } ?: "…"
+    Column(Modifier.padding(top = 14.dp)) {
+        T(a.titel, Hell, 18, fett = true); T(a.erklaerung, Grau, 15)
+        Knopf(name, Modifier.fillMaxWidth().padding(top = 8.dp), if (jetzt == null) Grau else Cyan) { offen = !offen }
+        if (offen) {
+            (listOf<Pair<String?, String>>(null to "Automatisch") + alle.orEmpty()).forEach { (p, n) ->
+                T((if (p == jetzt) "» " else "") + n, if (p == jetzt) Cyan else Hell, 17, Modifier.fillMaxWidth().clickable(role = Role.Button) { e.setze(a, p); jetzt = p; offen = false }.padding(horizontal = 12.dp, vertical = 13.dp))
+            }
+            if (alle?.isEmpty() == true) T("Keine passende App gefunden.", Grau, 15, Modifier.padding(12.dp))
+        }
+    }
+}
+
+@Composable private fun SicherungKarte() = Karte {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val haupt = androidx.core.content.ContextCompat.getMainExecutor(ctx)
+    var schluessel by remember { mutableStateOf(false) }; var info by remember { mutableStateOf<String?>(null) }
+    var bereit by remember { mutableStateOf<Sicherung.Inhalt?>(null) }
+    val hinaus = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
+        if (u != null) { val t = Sicherung.schreibe(ctx, schluessel); thread {
+            val r = try { ctx.contentResolver.openOutputStream(u, "wt")!!.use { it.write(t.toByteArray()) }; "Gespeichert." } catch (_: Exception) { "Speichern hat nicht geklappt." }
+            haupt.execute { info = r } } }
+    }
+    val herein = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) thread {
+            val r = runCatching { Sicherung.lies(ctx.contentResolver.openInputStream(u)!!.use { String(it.readNBytes_(80_000_000)) }) }
+            haupt.execute { bereit = r.getOrNull(); info = if (r.isSuccess) null else "Das ist keine Sicherung von Simple-Agent." } }
+    }
+    T("Exportieren und importieren", Hell, 18, fett = true)
+    T("Einstellungen, Freigaben, eigene Befehle, Standard-Apps, Verlauf und Weckwort-Datei in einer Datei. Das KI-Modell ist zu groß und wird neu geladen.", Grau, 15)
+    if (Assistent.e.cloudSchluessel != null) Schalter(schluessel, "API-Schlüssel mitnehmen", "Er steht dann lesbar in der Datei. Gib sie niemandem.") { schluessel = it }
+    Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
+        Knopf("Exportieren", Modifier.weight(1f)) { hinaus.launch("Simple-Agent-${java.time.LocalDate.now()}.json") }
+        Knopf("Importieren", Modifier.weight(1f)) { herein.launch(arrayOf("*/*")) }
+    }
+    bereit?.let { b ->
+        T("In der Datei: ${b.text}", Gelb, 15, Modifier.padding(top = 12.dp))
+        T("Das ersetzt alles, was jetzt eingestellt ist, auch die Freigaben. Nimm nur Dateien, die du selbst exportiert hast.", Grau, 15)
+        Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
+            Knopf("Ersetzen", Modifier.weight(1f), Rot, true) {
+                bereit = null; info = "Moment …"
+                thread {
+                    val r = try { Sicherung.spieleEin(ctx, b).let { if (it.isEmpty()) "Alles übernommen." else "Übernommen. Android muss hier noch gefragt werden für: ${it.joinToString(", ")}. Schalte das unter Zugriffe wieder ein." } }
+                        catch (_: Throwable) { "Der Import hat nicht geklappt, die Datei ist beschädigt." }
+                    haupt.execute { info = if (Dienst.laeuft) "$r Schalte das Zuhören einmal aus und wieder ein." else r }
+                }
+            }
+            Knopf("Abbrechen", Modifier.weight(1f), Grau) { bereit = null }
+        }
+    }
+    info?.let { T(it, Gelb, 15, Modifier.padding(top = 10.dp)) }
+}
+
+/** Liest höchstens [max] Byte. Ab Android 13 gäbe es das fertig. */
+internal fun java.io.InputStream.readNBytes_(max: Int): ByteArray {
+    val a = java.io.ByteArrayOutputStream(); val b = ByteArray(65536)
+    while (true) { val n = read(b); if (n < 0) break; require(a.size() + n <= max) { "Datei zu groß" }; a.write(b, 0, n) }
+    return a.toByteArray()
+}
+
 @Composable private fun SystemSeite() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     fun oeffne(vararg i: Intent) { for (x in i) try { ctx.startActivity(x); return } catch (_: ActivityNotFoundException) {} catch (_: SecurityException) {} }
@@ -471,6 +569,13 @@ internal object Laden { var stand by mutableStateOf<Float?>(null); var fehler by
         Feld(ort, "z. B. Köln") { ort = it; gut = false }
         Knopf(if (gut) "Gespeichert" else "Speichern", Modifier.padding(top = 10.dp)) { e.wetterort = ort; gut = true }
     }
+    Titel("Standard-Apps")
+    Karte {
+        T("Womit ich etwas öffne. „Automatisch“ heißt: Android entscheidet.", Grau, 15)
+        AppArt.entries.forEach { AppWahl(it) }
+    }
+    Titel("Sicherung")
+    SicherungKarte()
     Titel("Für andere Apps benutzen")
     Karte {
         T("Stimme", Hell, 18, fett = true); T("Wähle „Simple-Agent Stimme“ als bevorzugtes Modul, dann lesen auch andere Apps damit vor.", Grau, 15)

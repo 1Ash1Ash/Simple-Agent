@@ -166,7 +166,7 @@ class GehirnTest {
         override fun erkenne(satz: String): Befehl? = echt?.befehl(satz)
         override fun sofort(satz: String) = Sofort.antwort(satz, LocalDateTime.of(2026, 12, 24, 20, 5)) { 80 }
         override fun helfer() = hilfe?.let { h -> object : Helfer {
-            override val zugriff = Zugriffe.CLOUD
+            override val zugriff = Zugriffe.CLOUD; override val weg = Weg.CLOUD
             override fun hilf(satz: String, apps: List<EigeneApp>): Hilfe { gesendet++; return h }
         } }
     }
@@ -215,6 +215,15 @@ class GehirnTest {
         val w = Test_(alle); Gehirn(w).verarbeite("timer auf eine stunde und zehn minuten"); assertEquals(listOf("timer"), w.getan)
         // Jeder Teil braucht seine eigene Freigabe
         val x = Test_(mapOf(Zugriffe.LAMPE to Stufe.ERLAUBT)); Gehirn(x).verarbeite("öffne spotify und mach die taschenlampe an"); assertEquals(listOf("lampe"), x.getan)
+    }
+    @Test fun wegStehtDabei() {
+        val alle = Zugriffe.FEST.associateWith { Stufe.ERLAUBT }; val echt = Erkenner(File("src/main/assets/erkenner.bin").inputStream())
+        val u = Test_(alle, echt = echt); fun w(s: String) = Gehirn(u).antworte(s).wege
+        assertEquals(listOf(Weg.SOFORT), w("wie spät ist es")); assertEquals(listOf(Weg.REGEL), w("taschenlampe an")); assertEquals(listOf(Weg.SCHNELL), w("licht wieder aus bitte"))
+        assertEquals(listOf(Weg.KEINER), w("wie alt ist die erde")); assertEquals(listOf(Weg.NACHFRAGE), w("stell einen timer"))
+        u.hilfe = Hilfe("Alt.", emptyList()); assertEquals(listOf(Weg.CLOUD), w("wie alt ist die erde"))
+        // Gesperrte Cloud hat nicht geantwortet und steht darum auch nicht da.
+        u.stufen = emptyMap(); assertEquals(listOf(Weg.KEINER), w("wie alt ist die erde"))
     }
     @Test fun nachfragen() {
         val u = Test_(mapOf(Zugriffe.WECKER to Stufe.ERLAUBT)); val g = Gehirn(u)

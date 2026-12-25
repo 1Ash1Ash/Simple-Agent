@@ -28,16 +28,16 @@ class RufFenster : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { startActivity(Intent(this, MainActivity::class.java)); finish(); return }
-        setContent { Inhalt(::finish) }
-        if (b == null) ruf()
+        // Erst nach dem ersten Bild: Android bricht die App ab, wenn der Dienst nicht binnen Sekunden da ist.
+        setContent { LaunchedEffect(Unit) { if (b == null) ruf() }; Inhalt(::finish) }
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); ruf() }
     private fun ruf() = startForegroundService(Intent(this, Dienst::class.java).setAction(Dienst.RUF))
 
     @Composable private fun Inhalt(zu: () -> Unit) {
         val z = Assistent.zustand
-        val davor = remember { Assistent.verlauf.size to Assistent.verlauf.firstOrNull() }
-        val neu = Assistent.verlauf.firstOrNull()?.takeIf { it !== davor.second }
+        val davor = remember { Assistent.verlauf.maxOfOrNull { it.nr } ?: 0 }
+        val neu = Assistent.verlauf.filter { it.nr > davor }.take(4).reversed()
         var los by remember { mutableStateOf(false) } // Das Laden der Spracherkennung dauert beim ersten Mal kurz.
         val ruhig = z == Assistent.Zustand.AUS || z == Assistent.Zustand.WARTET
         LaunchedEffect(z) {
@@ -46,7 +46,7 @@ class RufFenster : ComponentActivity() {
         Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = zu).safeDrawingPadding(), Alignment.BottomCenter) {
             Column(Modifier.widthIn(max = 520.dp).padding(16.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}) {
                 Assistent.offeneFrage?.let { Rueckfrage(it) }
-                neu?.let { Karte(Cyan) { T(it.ich, Cyan, 14, mono = true); T(it.er, gr = 18, m = Modifier.padding(top = 4.dp)) } }
+                neu.forEach { key(it.nr) { Zeile(it) } }
                 Anzeige(z, !ruhig, Assistent.mitschrift.ifEmpty { if (z == Assistent.Zustand.HOERT) "Sag deinen Befehl" else if (!los) "Einen Moment …" else "" })
             }
         }
