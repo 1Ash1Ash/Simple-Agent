@@ -1,6 +1,6 @@
 package de.simpleagent.kern
 
-/** Ein vollständig geprüfter Schritt. [frage] sagt genau, was [tu] machen wird. */
+/** Ein vollständig geprüfter Schritt. [frage] sagt genau, was [tu] machen wird. Misslingt es, wirft [tu] einen [Hinweis]. */
 class Plan(val zugriff: Zugriff, val frage: String, val tu: () -> String)
 
 /** Fehler, der dem Nutzer so vorgelesen wird. */
@@ -10,7 +10,16 @@ class Hinweis(text: String) : Exception(text) { val text get() = message!! }
 class Nachfrage(val frage: String, val bau: (String) -> Befehl?)
 
 /** [offen] gesetzt: Der nächste Satz ist wahrscheinlich die Antwort darauf. */
-class Antwort(val text: String, val offen: Nachfrage? = null, val wege: List<Weg> = emptyList())
+class Antwort(val text: String, val offen: Nachfrage? = null, val wege: List<Weg> = emptyList(), val art: AntwortArt = AntwortArt.AUSKUNFT)
+
+/** Muss man die Antwort hören? Alles Unklare, jeder Fehler und jede Frage ist eine [AUSKUNFT]. */
+enum class AntwortArt {
+    /** Man merkt selbst, dass es geklappt hat: Licht, Lautstärke, App offen. */
+    ERLEDIGT,
+    /** Geklappt, aber ein falsch verstandener Wecker oder Termin fiele nicht auf. */
+    ERLEDIGT_WICHTIG,
+    AUSKUNFT
+}
 
 /** Wer den Satz verstanden hat. Steht im Verlauf bei jeder Antwort. */
 enum class Weg(val text: String) {
@@ -40,23 +49,28 @@ interface Helfer {
     val weg: Weg
     /** Gesetzt, wenn die Anfrage das Handy verlässt. */
     val zugriff: Zugriff?
-    fun hilf(satz: String, apps: List<EigeneApp>): Hilfe
+    /** [stueck] bekommt fertige Sätze der Antwort, sobald sie da sind. Darf ausbleiben. */
+    fun hilf(satz: String, apps: List<EigeneApp>, stueck: (String) -> Unit = {}): Hilfe
 }
 
 /**
  * Eigene Befehle -> Regeln -> winziger Erkenner -> Helfer. Jede Aktion geht durch [ausfuehren];
  * es gibt keinen anderen Weg, egal welches Modell sie vorgeschlagen hat.
  */
-class Gehirn(private val u: Umgebung) {
+class Gehirn(private val u: Umgebung, private val stueck: (String) -> Unit = {}) {
 
     private val wege = LinkedHashSet<Weg>()
+    /** Bestätigungen gelungener Aktionen, in der Reihenfolge der Antwort. */
+    private val erledigt = mutableListOf<Pair<String, AntwortArt>>()
 
     fun verarbeite(satz: String): String = antworte(satz).text
 
     fun antworte(satz: String, offen: Nachfrage? = null): Antwort {
-        wege.clear()
+        wege.clear(); erledigt.clear()
         val a = versuche(satz, offen)
-        return Antwort(a.text, a.offen, wege.ifEmpty { setOf(if (a.offen != null || offen != null) Weg.NACHFRAGE else Weg.KEINER) }.toList())
+        return Antwort(a.text, a.offen, wege.ifEmpty { setOf(if (a.offen != null || offen != null) Weg.NACHFRAGE else Weg.KEINER) }.toList(),
+            // Nur wenn die Antwort aus nichts als Bestätigungen besteht.
+            if (erledigt.isNotEmpty() && a.text == erledigt.joinToString(" ") { it.first }) erledigt.maxOf { it.second } else AntwortArt.AUSKUNFT)
     }
 
     private fun versuche(satz: String, offen: Nachfrage?): Antwort = try {
@@ -109,7 +123,7 @@ class Gehirn(private val u: Umgebung) {
         }
         val sichtbar = apps.filter { u.stufe(it.zugriff) != Stufe.AUS }
         wege += helfer.weg
-        val h = helfer.hilf(satz, sichtbar)
+        val h = helfer.hilf(satz, sichtbar, stueck)
         val ergebnisse = h.befehle.take(MAX_SCHRITTE).map { b ->
             try {
                 val eigen = sichtbar.firstNotNullOfOrNull { a -> a.befehle.find { b.aktion == kennung(a, it) }?.let { a to it } }
@@ -138,19 +152,23 @@ class Gehirn(private val u: Umgebung) {
         // Vor dem Planen prüfen: Ist der Zugriff aus, wird auch nichts nachgeschlagen.
         if (u.stufe(z) == Stufe.AUS) return gesperrt(z)
         val plan = u.plane(b)
-        return ausfuehren(plan, u.stufe(plan.zugriff))
+        return ausfuehren(plan, u.stufe(plan.zugriff), if (b.aktion in LEICHT) AntwortArt.ERLEDIGT else if (b.aktion in WICHTIG) AntwortArt.ERLEDIGT_WICHTIG else AntwortArt.AUSKUNFT)
     }
 
-    private fun ausfuehren(p: Plan, stufe: Stufe): String = when (stufe) {
-        Stufe.AUS -> gesperrt(p.zugriff)
-        Stufe.FRAGEN -> if (u.frage(p.frage + "?")) p.tu() else "Okay, ich lasse es."
-        Stufe.ERLAUBT -> p.tu()
+    private fun ausfuehren(p: Plan, stufe: Stufe, art: AntwortArt = AntwortArt.AUSKUNFT): String {
+        if (stufe == Stufe.AUS) return gesperrt(p.zugriff)
+        if (stufe == Stufe.FRAGEN && !u.frage(p.frage + "?")) return "Okay, ich lasse es."
+        // Misslingt etwas, wirft [Plan.tu] einen Hinweis und kommt hier nicht an.
+        return p.tu().also { t -> (if (t == ERLEDIGT) AntwortArt.ERLEDIGT else art).let { if (it != AntwortArt.AUSKUNFT) erledigt += t to it } }
     }
 
     private fun gesperrt(z: Zugriff) = "Der Zugriff ${z.name} ist aus. Du kannst ihn in der App freigeben."
 
     companion object {
         const val MAX_SCHRITTE = 5
+        const val ERLEDIGT = "Erledigt."
+        private val LEICHT = setOf("app_oeffnen", "lampe", "lautstaerke", "musik", "navigation", "wecker_zeigen", "timer_zeigen")
+        private val WICHTIG = setOf("wecker", "timer", "termin_neu", "wecker_aus", "timer_aus")
         private val EINWORT = setOf("lauter", "leiser", "stumm", "musik")
         fun kennung(a: EigeneApp, b: EigenerBefehl) = "${a.paket}/${b.name}"
 

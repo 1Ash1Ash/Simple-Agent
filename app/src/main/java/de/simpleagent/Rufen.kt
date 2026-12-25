@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 
 /** Kleines Fenster für einen einzelnen Befehl: Assistent-Geste, Kachel und "Sprechen" am App-Symbol führen hierher. */
 class RufFenster : ComponentActivity() {
@@ -34,22 +32,12 @@ class RufFenster : ComponentActivity() {
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); ruf() }
     private fun ruf() = startForegroundService(Intent(this, Dienst::class.java).setAction(Dienst.RUF))
 
-    @Composable private fun Inhalt(zu: () -> Unit) {
-        val z = Assistent.zustand
-        val davor = remember { Assistent.verlauf.maxOfOrNull { it.nr } ?: 0 }
-        val neu = Assistent.verlauf.filter { it.nr > davor }.take(4).reversed()
-        var los by remember { mutableStateOf(false) } // Das Laden der Spracherkennung dauert beim ersten Mal kurz.
-        val ruhig = z == Assistent.Zustand.AUS || z == Assistent.Zustand.WARTET
-        LaunchedEffect(z) {
-            if (!ruhig) los = true else { delay(if (los) 4000 else 15_000); zu() }
-        }
-        Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = zu).safeDrawingPadding(), Alignment.BottomCenter) {
-            Column(Modifier.widthIn(max = 520.dp).padding(16.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}) {
-                Assistent.offeneFrage?.let { Rueckfrage(it) }
-                neu.forEach { key(it.nr) { Zeile(it) } }
-                Anzeige(z, !ruhig, Assistent.mitschrift.ifEmpty { if (z == Assistent.Zustand.HOERT) "Sag deinen Befehl" else if (!los) "Einen Moment …" else "" })
-            }
-        }
+    override fun onStart() { super.onStart(); Obenauf.rufFenster = true }
+    override fun onStop() { super.onStop(); Obenauf.rufFenster = false }
+
+    @Composable private fun Inhalt(zu: () -> Unit) = Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = zu)
+        .safeDrawingPadding(), Alignment.BottomCenter) {
+        Box(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}) { Einblendung(zu) }
     }
 }
 

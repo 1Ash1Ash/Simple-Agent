@@ -37,11 +37,22 @@ class RufenTest {
             assertEquals(Dienst.RUF, shadowOf(app).nextStartedService.action)
             Assistent.zustand = Assistent.Zustand.HOERT
             compose.onNodeWithText("Sag deinen Befehl", substring = true).assertExists()
+            Assistent.pegel = .8f; Assistent.mitschrift = "wie wird das wetter morgen"
+            Assistent.verlauf.add(0, Eintrag(901, java.time.LocalDateTime.now().withNano(0), "Taschenlampe an", "Licht ist an.", "Feste Regel, ohne KI · 0,1 s"))
+            Assistent.verlauf.add(0, Eintrag(902, java.time.LocalDateTime.now().withNano(0), "Wie alt ist die Erde", stand = Eintrag.Stand.LAEUFT))
+            compose.mainClock.advanceTimeBy(1200); compose.waitForIdle()
             s.onActivity { a ->
                 val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
                 File("build/bilder").mkdirs(); File("build/bilder/Ruf.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
         }
+    }
+
+    @Test fun fensterUeberAnderenAppsNurMitErlaubnis() {
+        fun zahl() = (org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowWindowManagerImpl>(app.getSystemService(android.view.WindowManager::class.java))).views.size
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false); Obenauf.zeige(); shadowOf(android.os.Looper.getMainLooper()).idle(); assertEquals(0, zahl())
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true); Obenauf.zeige(); Obenauf.zeige(); shadowOf(android.os.Looper.getMainLooper()).idle(); assertEquals(1, zahl())
+        Obenauf.weg(); shadowOf(android.os.Looper.getMainLooper()).idle(); assertEquals(0, zahl())
     }
 
     @Test fun ohneMikrofonrechtWirdNichtGehoert() {

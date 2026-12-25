@@ -25,6 +25,9 @@ import java.io.File
 class OberflaecheTest {
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
 
+    /** Die Seite überlebt absichtlich einen Neuaufbau, soll aber nicht in den nächsten Test. */
+    @org.junit.After fun zurueck() { MainActivity.seite.intValue = 0; Blatt.text = "" }
+
     private fun bild(name: String) {
         val b = app.runOnIdle {
             val v = app.activity.window.decorView
@@ -37,7 +40,7 @@ class OberflaecheTest {
     private fun seite(name: String) = app.onNode(hasText(name.uppercase()) and hasClickAction() and isSelectable()).performClick()
 
     @Test fun alleSeitenOeffnen() {
-        for (n in listOf("Start", "Zugriffe", "Befehle", "KI", "System")) { seite(n); app.waitForIdle(); bild(n) }
+        for (n in listOf("Start", "Zugriffe", "Befehle", "Text", "KI", "System")) { seite(n); app.waitForIdle(); bild(n) }
     }
 
     @Test fun zuBeginnIstAllesAus() {
@@ -58,6 +61,14 @@ class OberflaecheTest {
         app.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); Assistent.verlauf.firstOrNull()?.stand == Eintrag.Stand.FERTIG }
         app.waitForIdle(); bild("Verlauf")
         assertTrue(Assistent.verlauf.first().er, "Taschenlampe" in Assistent.verlauf.first().er || "aus" in Assistent.verlauf.first().er)
+    }
+
+    @Test fun geteilterTextLandetAufDerSeite() {
+        app.activityRule.scenario.onActivity { it.startActivity(android.content.Intent()) ; val i = android.content.Intent(android.content.Intent.ACTION_SEND).putExtra(android.content.Intent.EXTRA_TEXT, "Erster Satz. Zweiter Satz.")
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(it, "onNewIntent", org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.content.Intent::class.java, i)) }
+        app.onNodeWithText("Erster Satz. Zweiter Satz.").assertExists(); Blatt.haenge("Dritter."); app.waitForIdle(); bild("Text")
+        app.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idle(); Assistent.e.notiz.endsWith("Dritter.") }
+        Blatt.text = ""
     }
 
     private fun warte(n: Int) = app.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); Assistent.verlauf.count { it.stand == Eintrag.Stand.FERTIG } == n && !Assistent.beschaeftigt }

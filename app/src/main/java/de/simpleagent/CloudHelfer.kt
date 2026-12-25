@@ -1,5 +1,6 @@
 package de.simpleagent
 
+import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
 import com.anthropic.errors.*
@@ -16,10 +17,8 @@ class CloudHelfer(private val schluessel: String?, private val modell: CloudMode
     override val weg = Weg.CLOUD
     override val zugriff = Zugriffe.CLOUD
 
-    override fun hilf(satz: String, apps: List<EigeneApp>): Hilfe {
-        val client = AnthropicOkHttpClient.builder()
-            .apiKey(schluessel ?: throw Hinweis("Für die Cloud fehlt noch dein API-Schlüssel. Du trägst ihn in der App unter KI ein."))
-            .timeout(Duration.ofSeconds(60)).maxRetries(1).apply { adresse?.let(::baseUrl) }.build()
+    override fun hilf(satz: String, apps: List<EigeneApp>, stueck: (String) -> Unit): Hilfe {
+        val client = verbindung(schluessel ?: throw Hinweis("Für die Cloud fehlt noch dein API-Schlüssel. Du trägst ihn in der App unter KI ein."), adresse)
         try {
             val r = client.beta().messages().create(anfrage(satz, apps))
             when (r.stopReason().orElse(null)) {
@@ -35,7 +34,26 @@ class CloudHelfer(private val schluessel: String?, private val modell: CloudMode
         } catch (f: AnthropicServiceException) { throw Hinweis("Die Cloud meldet Fehler ${f.statusCode()}.")
         } catch (_: AnthropicIoException) { throw Hinweis("Ich erreiche die Cloud nicht. Ist Internet da?")
         } catch (_: AnthropicException) { throw Hinweis("Die Cloud-Antwort war nicht lesbar.")
-        } finally { client.close() }
+        } finally { zuletzt = System.nanoTime() }
+    }
+
+    /** Baut die Verbindung schon beim Rufen auf. Es geht noch kein Satz hinaus, gefragt wird nur nach dem Modellnamen. */
+    fun bereite() {
+        val k = schluessel ?: return
+        if (System.nanoTime() - zuletzt < 240_000_000_000 && offen != null) return
+        runCatching { verbindung(k, adresse).models().retrieve(modell.kennung) }
+        zuletzt = System.nanoTime()
+    }
+
+    private companion object {
+        private var offen: Pair<String, AnthropicClient>? = null
+        @Volatile private var zuletzt = 0L
+        /** Eine Verbindung für alle Fragen: Das Aufbauen kostet sonst jedes Mal Zeit. */
+        @Synchronized private fun verbindung(schluessel: String, adresse: String?): AnthropicClient {
+            val k = "$schluessel|$adresse"
+            offen?.let { if (it.first == k) return it.second else it.second.close() }
+            return AnthropicOkHttpClient.builder().apiKey(schluessel).timeout(Duration.ofSeconds(60)).maxRetries(1).apply { adresse?.let(::baseUrl) }.build().also { offen = k to it }
+        }
     }
 
     private fun anfrage(satz: String, apps: List<EigeneApp>): MessageCreateParams {
@@ -63,7 +81,7 @@ class CloudHelfer(private val schluessel: String?, private val modell: CloudMode
             app_oeffnen: text = App-Name
             lampe: wert = an oder aus
             lautstaerke: wert = lauter, leiser, stumm oder Zahl von 0 bis 100
-            musik: wert = start, pause, weiter oder zurück
+            musik: wert = start, pause, weiter oder zurück; für ein bestimmtes Lied wert = start und text = Titel und Interpret
             navigation: text = Ziel
             wetter: text = Ort oder leer für den eingestellten Ort, zeit = Tag wie "morgen"
             wecker_aus, timer_aus: nächsten Wecker oder laufenden Timer beenden

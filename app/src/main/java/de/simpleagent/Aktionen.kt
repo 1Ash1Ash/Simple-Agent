@@ -75,7 +75,7 @@ class Aktionen(private val ctx: Context) {
             }
             "lampe" -> { val an = b.wert != "aus"; Plan(z, "Taschenlampe ${if (an) "an" else "aus"}schalten") { lampe(an) } }
             "lautstaerke" -> laut(z, b.wert)
-            "musik" -> {
+            "musik" -> if (b.text.isNotBlank() && b.wert in setOf("", "start")) Plan(z, "${gross(b.text)} spielen") { spiele(b.text) } else {
                 val (taste, was, danach) = when (b.wert) {
                     "pause" -> Triple(KeyEvent.KEYCODE_MEDIA_PAUSE, "Musik anhalten", "Pause.")
                     "weiter" -> Triple(KeyEvent.KEYCODE_MEDIA_NEXT, "Nächstes Lied spielen", "Nächstes Lied.")
@@ -132,7 +132,7 @@ class Aktionen(private val ctx: Context) {
             Schritt.Art.LINK -> {
                 val u = Uri.parse(t)
                 if (u.scheme == null || u.scheme in setOf("file", "content", "intent", "javascript")) throw Hinweis("Der Link in deinem Befehl ist ungültig.")
-                Plan(Zugriffe.LINKS, "${u.host ?: u.scheme} öffnen") { starte(Intent(Intent.ACTION_VIEW, u), "Ist offen.", "eine passende App", AppArt.BROWSER) }
+                Plan(Zugriffe.LINKS, "${u.host ?: u.scheme} öffnen") { starte(Intent(Intent.ACTION_VIEW, u), Gehirn.ERLEDIGT, "eine passende App", AppArt.BROWSER) }
             }
             Schritt.Art.WEB -> {
                 val u = runCatching { URL(t) }.getOrNull()?.takeIf { it.protocol in setOf("http", "https") } ?: throw Hinweis("Die Web-Adresse in deinem Befehl ist ungültig.")
@@ -140,7 +140,7 @@ class Aktionen(private val ctx: Context) {
                     try {
                         val c = (u.openConnection() as HttpURLConnection).apply { connectTimeout = 8000; readTimeout = 8000 }
                         val r = c.responseCode; c.disconnect()
-                        if (r in 200..399) "Erledigt." else "${u.host} meldet Fehler $r."
+                        if (r in 200..399) Gehirn.ERLEDIGT else "${u.host} meldet Fehler $r."
                     } catch (_: java.io.IOException) { "${u.host} ist nicht erreichbar." }
                 }
             }
@@ -156,14 +156,25 @@ class Aktionen(private val ctx: Context) {
         // Die gewählte App nur, wenn sie noch da ist und das kann. Sonst entscheidet Android.
         art?.let { Assistent.e.app(it) }?.let { p -> i.setPackage(p); if (i.resolveActivity(ctx.packageManager) == null) i.setPackage(null) }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (i.resolveActivity(ctx.packageManager) == null) return "Dafür fehlt $wer auf dem Handy."
+        if (i.resolveActivity(ctx.packageManager) == null) throw Hinweis("Dafür fehlt $wer auf dem Handy.")
         if (MainActivity.sichtbar || Settings.canDrawOverlays(ctx)) {
-            return try { ctx.startActivity(i); gut } catch (_: Exception) { "Android hat das nicht zugelassen." }
+            return try { ctx.startActivity(i); gut } catch (_: Exception) { throw Hinweis("Android hat das nicht zugelassen.") }
         }
         val pi = PendingIntent.getActivity(ctx, gut.hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         ctx.getSystemService(NotificationManager::class.java).notify(3, Notification.Builder(ctx, Assistent.KANAL_FRAGE)
             .setSmallIcon(R.drawable.ic_mic).setContentTitle("Zum Ausführen antippen").setContentText(gut).setContentIntent(pi).setAutoCancel(true).build())
-        return "Tippe zum Ausführen auf die Benachrichtigung."
+        throw Hinweis("Tippe zum Ausführen auf die Benachrichtigung.")
+    }
+
+    private fun gross(t: String) = t.split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+
+    /** Ein bestimmtes Lied. Was gespielt wird, sucht die Musik-App selbst aus. */
+    private fun spiele(titel: String): String {
+        val i = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*").putExtra(android.app.SearchManager.QUERY, titel)
+        val name = Assistent.e.app(AppArt.MUSIK)?.let { p -> runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(p, 0)).toString() }.getOrNull()
+            .takeIf { Intent(i).setPackage(p).resolveActivity(ctx.packageManager) != null } }
+        return starte(i, "${gross(titel)} kommt${name?.let { " in $it" }.orEmpty()}.", "eine Musik-App, die Liedwünsche annimmt,", AppArt.MUSIK)
     }
 
     /** Startet Musik in der gewählten App, oder null, wenn sie das nicht anbietet. */
@@ -219,8 +230,8 @@ class Aktionen(private val ctx: Context) {
                     put(CalendarContract.Events.DTSTART, s); put(CalendarContract.Events.DTEND, s + 3_600_000)
                 }
             }
-            if (ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, w) == null) "Der Kalender hat den Termin nicht angenommen."
-            else "$titel ist eingetragen, $wann, im Kalender $kalender."
+            if (ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, w) == null) throw Hinweis("Der Kalender hat den Termin nicht angenommen.")
+            "$titel ist eingetragen, $wann, im Kalender $kalender."
         }
     }
 
@@ -277,8 +288,8 @@ class Aktionen(private val ctx: Context) {
 
     private fun lampe(an: Boolean): String {
         val cm = ctx.getSystemService(CameraManager::class.java)
-        val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: return "Dieses Handy hat keine Taschenlampe."
-        return try { cm.setTorchMode(id, an); if (an) "Licht ist an." else "Licht ist aus." } catch (_: Exception) { "Die Lampe wird gerade von einer anderen App benutzt." }
+        val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: throw Hinweis("Dieses Handy hat keine Taschenlampe.")
+        return try { cm.setTorchMode(id, an); if (an) "Licht ist an." else "Licht ist aus." } catch (_: Exception) { throw Hinweis("Die Lampe wird gerade von einer anderen App benutzt.") }
     }
 
     private fun laut(z: Zugriff, wert: String): Plan {
@@ -322,7 +333,7 @@ class Aktionen(private val ctx: Context) {
         val i = Intent(AKTION).setComponent(ComponentName(app.paket, app.klasse)).addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES or Intent.FLAG_RECEIVER_FOREGROUND)
             .putExtra("befehl", b.name).putExtra("text", text)
         ctx.sendOrderedBroadcast(i, null, object : BroadcastReceiver() {
-            override fun onReceive(c: Context?, x: Intent?) { f.complete(resultData?.take(500) ?: "Erledigt.") }
+            override fun onReceive(c: Context?, x: Intent?) { f.complete(resultData?.take(500) ?: Gehirn.ERLEDIGT) }
         }, Handler(Looper.getMainLooper()), 0, null, null as Bundle?)
         try { f.get(12, TimeUnit.SECONDS) } catch (_: TimeoutException) { "${app.name} antwortet nicht." }
     }

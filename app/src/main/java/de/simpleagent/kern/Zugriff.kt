@@ -14,7 +14,7 @@ object Zugriffe {
     val APPS = Zugriff("apps", "Apps öffnen", "Startet installierte Apps")
     val LAMPE = Zugriff("lampe", "Taschenlampe", "Schaltet das Licht an und aus")
     val LAUTSTAERKE = Zugriff("lautstaerke", "Lautstärke", "Ändert die Medien-Lautstärke")
-    val MUSIK = Zugriff("musik", "Musik", "Start, Pause, nächstes und voriges Lied")
+    val MUSIK = Zugriff("musik", "Musik", "Start, Pause, vor und zurück, und bestimmte Lieder in deiner Musik-App")
     val NAVIGATION = Zugriff("navigation", "Navigation", "Startet die Route in deiner Karten-App")
     val CLOUD = Zugriff("cloud", "Cloud-KI", "Schickt deinen erkannten Satz an Claude, wenn das Handy nicht weiterweiß")
 

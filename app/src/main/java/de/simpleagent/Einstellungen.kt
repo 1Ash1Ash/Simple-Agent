@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
+import de.simpleagent.kern.AntwortArt
 import de.simpleagent.kern.EigenerSatz
 import de.simpleagent.kern.Stufe
 import de.simpleagent.kern.Zugriff
@@ -20,6 +21,14 @@ enum class CloudModell(val kennung: String, val titel: String, val erklaerung: S
     HAIKU("claude-haiku-5-5", "Haiku", "Am schnellsten und mit Abstand am billigsten. Reicht für die meisten Sätze."),
     SONNET("claude-sonnet-5-6", "Sonnet", "Mittelweg bei Tempo und Preis."),
     OPUS("claude-opus-5-6", "Opus", "Am klügsten, dafür langsamer und am teuersten.")
+}
+
+/** Welche Antworten gesprochen werden. Fehler, Rückfragen und Auskünfte immer. */
+enum class Sprechweise(val titel: String, val erklaerung: String, private val ab: AntwortArt) {
+    ALLES("Alles", "Ich spreche jede Antwort.", AntwortArt.ERLEDIGT),
+    WENIGER("Weniger", "Bei Licht, Lautstärke, Musik, Apps und Routen spreche ich nicht. Wecker, Timer und Termine bestätige ich noch, damit dir ein Hörfehler auffällt.", AntwortArt.ERLEDIGT_WICHTIG),
+    WENIG("Nur Nötiges", "Ich spreche nur Auskünfte, Rückfragen und wenn etwas nicht klappt. Auch Wecker, Timer und Termine bestätige ich nicht mehr laut.", AntwortArt.AUSKUNFT);
+    fun spricht(a: AntwortArt) = a >= ab
 }
 
 /** Aufgaben, für die man eine feste App wählen kann. */
@@ -44,7 +53,11 @@ class Einstellungen(ctx: Context) {
     /** Name der eigenen Weckwort-Datei, oder null. */
     var weckwortDatei: String?
         get() = p.getString("weckwort_datei", null)
-        set(v) = p.edit { putString("weckwort_datei", v) }
+        set(v) = p.edit { putString("weckwort_datei", v); remove("weckwort_ab"); remove("weckwort_breite") }
+    /** Schwelle und Mittelungsbreite aus der Beschreibung des Modells, -1: üblicher Wert. */
+    val weckwortAb get() = p.getString("weckwort_ab", null)?.toFloatOrNull() ?: -1f
+    val weckwortBreite get() = p.getString("weckwort_breite", null)?.toIntOrNull() ?: -1
+    fun setzeDatei(name: String, ab: Float, breite: Int) = p.edit { putString("weckwort_datei", name); putString("weckwort_ab", "$ab"); putString("weckwort_breite", "$breite") }
 
     var wetterort: String
         get() = p.getString("wetterort", null).orEmpty()
@@ -54,6 +67,10 @@ class Einstellungen(ctx: Context) {
     var updatesSuchen: Boolean
         get() = p.getBoolean("updates_suchen", true)
         set(v) = p.edit { putBoolean("updates_suchen", v) }
+    /** Auch Vorab-Versionen anbieten. Wer schon eine benutzt, bekommt sie weiter, bis er es ausschaltet. */
+    var beta: Boolean
+        get() = p.getBoolean("beta", BuildConfig.BETA)
+        set(v) = p.edit { putBoolean("beta", v) }
     var letzteSuche: Long
         get() = p.getLong("letzte_suche", 0)
         set(v) = p.edit { putLong("letzte_suche", v) }
@@ -71,6 +88,30 @@ class Einstellungen(ctx: Context) {
     var hintereinander: Boolean
         get() = p.getBoolean("hintereinander", true)
         set(v) = p.edit { putBoolean("hintereinander", v) }
+
+    var sprechweise: Sprechweise
+        get() = Sprechweise.entries.find { it.name == p.getString("sprechweise", null) } ?: Sprechweise.ALLES
+        set(v) = p.edit { putString("sprechweise", v.name) }
+    /** Kurzer Ton anstelle einer nicht gesprochenen Antwort. */
+    var antwortton: Boolean
+        get() = p.getBoolean("antwortton", true)
+        set(v) = p.edit { putBoolean("antwortton", v) }
+
+    var mikrofon: MikrofonWahl
+        get() = MikrofonWahl.entries.find { it.name == p.getString("mikrofon", null) } ?: MikrofonWahl.AUTO
+        set(v) = p.edit { putString("mikrofon", v.name) }
+
+    var notiz: String
+        get() = p.getString("notiz", null).orEmpty()
+        set(v) = p.edit { putString("notiz", v) }
+    var lesetempo: Float
+        get() = p.getString("lesetempo", null)?.toFloatOrNull()?.coerceIn(.5f, 3f) ?: 1f
+        set(v) = p.edit { putString("lesetempo", "$v") }
+
+    /** Beim Rufen ein Fenster über anderen Apps zeigen. */
+    var einblenden: Boolean
+        get() = p.getBoolean("einblenden", true)
+        set(v) = p.edit { putBoolean("einblenden", v) }
 
     var handyModell: Modellwahl
         get() = Modellwahl.entries.find { it.name == p.getString("handymodell", null) } ?: Modellwahl.GENAU
@@ -116,5 +157,5 @@ class Einstellungen(ctx: Context) {
         }.generateKey()
     }
 
-    private companion object { const val ART = "AES/GCM/NoPadding"; val WAHRHEIT = setOf("updates_suchen", "hintereinander") }
+    private companion object { const val ART = "AES/GCM/NoPadding"; val WAHRHEIT = setOf("updates_suchen", "hintereinander", "einblenden", "antwortton", "beta") }
 }

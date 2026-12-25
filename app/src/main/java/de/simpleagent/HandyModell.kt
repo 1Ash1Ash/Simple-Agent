@@ -14,7 +14,9 @@ import java.security.MessageDigest
 object Llama {
     @JvmStatic external fun lade(ordner: ByteArray, datei: ByteArray): Long
     @JvmStatic external fun vorwaermen(p: Long, vorspann: ByteArray, lager: ByteArray)
-    @JvmStatic external fun antworte(p: Long, vorspann: ByteArray, lager: ByteArray, frage: ByteArray, grammatik: ByteArray, hoechstens: Int): ByteArray
+    /** Liest die Frage. Danach liefert [weiter] die Antwort Stück für Stück, null am Ende. */
+    @JvmStatic external fun beginne(p: Long, vorspann: ByteArray, lager: ByteArray, frage: ByteArray, grammatik: ByteArray, hoechstens: Int)
+    @JvmStatic external fun weiter(p: Long): ByteArray?
     @JvmStatic external fun frei(p: Long)
 }
 
@@ -88,14 +90,25 @@ object HandyModell {
         return File(ctx.noBackupFilesDir, "$v$h").path.toByteArray()
     }
 
-    @Synchronized fun antworte(ctx: Context, w: Modellwahl, vorspann: String, frage: String, grammatik: String, hoechstens: Int): String {
+    @Synchronized fun antworte(ctx: Context, w: Modellwahl, vorspann: String, frage: String, grammatik: String, hoechstens: Int, satz: (String) -> Unit = {}): String {
         lade(ctx, w)
-        return String(Llama.antworte(p, vorspann.toByteArray(), lager(ctx, w, vorspann), frage.toByteArray(), grammatik.toByteArray(), hoechstens)).trim()
+        Llama.beginne(p, vorspann.toByteArray(), lager(ctx, w, vorspann), frage.toByteArray(), grammatik.toByteArray(), hoechstens)
+        // Bytes sammeln, nicht Text: Ein Umlaut kann auf zwei Stücke verteilt sein.
+        val aus = java.io.ByteArrayOutputStream(); var gesagt = 0
+        while (true) {
+            aus.write(Llama.weiter(p) ?: break)
+            val t = aus.toString("UTF-8"); val ende = fertigerSatz(t, gesagt)
+            if (ende > gesagt) { satz(t.substring(gesagt, ende).trim()); gesagt = ende }
+        }
+        return aus.toString("UTF-8").trim()
     }
 
     @Synchronized fun waermeVor(ctx: Context, w: Modellwahl, vorspanne: List<String>) {
         lade(ctx, w); vorspanne.forEach { Llama.vorwaermen(p, it.toByteArray(), lager(ctx, w, it)) }
     }
+
+    /** Bis wohin [t] ab [ab] aus ganzen Sätzen besteht. Der Anfang des nächsten muss schon da sein. */
+    fun fertigerSatz(t: String, ab: Int) = Vorleser.SATZENDE.findAll(t, ab).lastOrNull()?.range?.last?.plus(1) ?: ab
 
     /** Gibt den Arbeitsspeicher wieder frei. */
     @Synchronized fun entlade() { if (p != 0L) Llama.frei(p); p = 0; geladen = null }
@@ -114,13 +127,13 @@ class HandyHelfer(private val ctx: Context) : Helfer {
     /** Lädt das Modell schon, während der Nutzer noch spricht. */
     fun bereite() { if (HandyModell.da(ctx, wahl)) HandyModell.waermeVor(ctx, wahl, listOf(befehle, reden)) }
 
-    override fun hilf(satz: String, apps: List<EigeneApp>): Hilfe {
+    override fun hilf(satz: String, apps: List<EigeneApp>, stueck: (String) -> Unit): Hilfe {
         if (!HandyModell.da(ctx, wahl)) throw Hinweis("Das Handy-Modell „${wahl.titel}“ ist noch nicht geladen. Das geht in der App unter KI.")
         val sauber = satz.replace("<|", "< |")
         try {
             val befehl = Befehl.ausJson(HandyModell.antworte(ctx, wahl, befehle, zug("user", sauber.lowercase()) + "<|im_start|>assistant\n$STILL", lies("befehl.gbnf"), 120))
             if (befehl != null && befehl.aktion in Befehl.AKTIONEN) return Hilfe("", listOf(befehl))
-            return Hilfe(HandyModell.antworte(ctx, wahl, reden, zug("user", sauber) + "<|im_start|>assistant\n$STILL", "", 160), emptyList())
+            return Hilfe(HandyModell.antworte(ctx, wahl, reden, zug("user", sauber) + "<|im_start|>assistant\n$STILL", "", 160, stueck), emptyList())
         } catch (f: IllegalStateException) { throw Hinweis(f.message ?: "Das Handy-Modell ist gescheitert.") }
     }
 

@@ -1,0 +1,79 @@
+package de.simpleagent
+
+import android.content.Intent
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** Läuft auf einem echten Android: Laden und arbeiten die nativen Teile dort wirklich? Aufruf: ./gradlew connectedDebugAndroidTest -Pabi=x86_64 */
+class GeraetTest {
+    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private val test = InstrumentationRegistry.getInstrumentation().context
+
+    private fun ton(n: String): FloatArray {
+        val b = ByteBuffer.wrap(test.assets.open(n).readBytes().drop(44).toByteArray()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        return FloatArray(b.remaining()) { b.get(it) / 32768f }
+    }
+    private fun FloatArray.stuecke() = asList().chunked(512).filter { it.size == 512 }.map { it.toFloatArray() }
+
+    @Test fun eingebautesWeckwort() = WeckwortModell(ctx, null).use { m ->
+        val w = ton("computer.wav").stuecke().mapNotNull(m::hoere)
+        assertTrue("${w.maxOf { it.computer }}", w.maxOf { it.computer } > 0.9f)
+        m.vergiss(); assertTrue(ton("jarvis.wav").stuecke().mapNotNull(m::hoere).maxOf { it.computer } < 0.5f)
+    }
+
+    @Test fun fremdeDateien() {
+        for (f in listOf("micro.tflite", "oww.tflite")) {
+            val d = File(ctx.cacheDir, f).apply { writeBytes(test.assets.open(f).readBytes()) }
+            WeckwortModell(ctx, d).use { m ->
+                assertTrue(f, ton("jarvis.wav").stuecke().mapNotNull(m::hoere).maxOf { it.eigenes } >= 0.5f)
+                m.vergiss(); assertTrue(f, ton("computer.wav").stuecke().mapNotNull(m::hoere).maxOf { it.eigenes } < 0.5f)
+            }
+        }
+        val kaputt = File(ctx.cacheDir, "kaputt").apply { writeText("kein Modell") }
+        assertTrue(runCatching { WeckwortModell(ctx, kaputt) }.exceptionOrNull() is IllegalStateException)
+    }
+
+    @Test fun spracherkennungUndStimme() {
+        val s = Satz(Hoeren.erkenner(ctx)); var t = ""
+        for (a in ton("computer.wav").stuecke()) s.fuettere(a)?.let { t += it }
+        t += s.ende(); assertTrue(t, "wetter" in t.lowercase() && "morgen" in t.lowercase())
+        assertTrue(Stimme.tts(ctx).generate("Hallo", 0, 1f).samples.size > 4000)
+    }
+
+    @Test fun llamaBibliothekLaedt() {
+        System.loadLibrary("nativ")
+        val f = runCatching { Llama.lade(ctx.applicationInfo.nativeLibraryDir.toByteArray(), "/gibt/es/nicht".toByteArray()) }.exceptionOrNull()
+        assertEquals("Das Modell lässt sich nicht laden.", f?.message)
+    }
+
+    private fun warte(sek: Int, bis: () -> Boolean): Boolean { repeat(sek * 5) { if (bis()) return true; Thread.sleep(200) }; return false }
+    private fun shell(b: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(b)).use { String(it.readBytes()) }
+    private fun fehler() = Assistent.verlauf.filter { it.ich == "System" }.joinToString { it.er }
+
+    /** Der Kern der App: einschalten, App verlassen, weiter zuhören, antworten. */
+    @Test fun hoertImHintergrundWeiter() {
+        shell("appops set ${ctx.packageName} SYSTEM_ALERT_WINDOW allow")
+        InstrumentationRegistry.getInstrumentation().startActivitySync(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        ctx.startForegroundService(Intent(ctx, Dienst::class.java))
+        assertTrue("Zuhören startet nicht: ${fehler()}", warte(40) { Mikrofone.jetzt != null })
+        shell("input keyevent KEYCODE_HOME")
+        assertTrue("Oberfläche noch da", warte(10) { !MainActivity.sichtbar })
+        Thread.sleep(12_000)
+        assertTrue("Zuhören endete im Hintergrund: ${fehler()}", Dienst.laeuft && Mikrofone.jetzt != null)
+
+        Assistent.e.setze(de.simpleagent.kern.Zugriffe.LAUTSTAERKE, de.simpleagent.kern.Stufe.ERLAUBT)
+        val haupt = android.os.Handler(android.os.Looper.getMainLooper())
+        haupt.post { Obenauf.zeige() }
+        Assistent.frage("Wie spät ist es?", true); Assistent.frage("Lauter", true)
+        assertTrue("Keine Antwort", warte(40) { Assistent.verlauf.count { it.stand == Eintrag.Stand.FERTIG && (it.er.startsWith("Es ist") || it.er.startsWith("Lautstärke")) } == 2 })
+        assertTrue("Fenster fehlt", shell("dumpsys window windows").contains(Regex("APPLICATION_OVERLAY")))
+        assertTrue("Stimme hört nicht auf", warte(40) { !Assistent.beschaeftigt })
+        assertTrue(Dienst.laeuft)
+        ctx.startService(Intent(ctx, Dienst::class.java).setAction(Dienst.STOPP)); assertTrue(warte(20) { !Dienst.laeuft && Mikrofone.jetzt == null })
+    }
+}

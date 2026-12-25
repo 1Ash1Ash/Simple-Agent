@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -15,7 +16,7 @@ import java.security.MessageDigest
 
 /** Holt neue Versionen aus den GitHub-Releases. Android selbst lehnt jede APK ab, die nicht mit demselben Schlüssel signiert ist. */
 object Updater {
-    private const val QUELLE = "https://api.github.com/repos/1Ash1Ash/Simple-Agent/releases/latest"
+    private const val QUELLE = "https://api.github.com/repos/1Ash1Ash/Simple-Agent/releases"
     class Neu(val nummer: Int, val name: String, val apk: String, val groesse: Long, val summe: String?)
 
     /** Höchstens einmal am Tag und nur, wenn es eingeschaltet ist. Lädt nichts herunter. */
@@ -26,15 +27,23 @@ object Updater {
     }
 
     /** Null: schon aktuell. */
-    fun suche(): Neu? {
-        val c = (URL(QUELLE).openConnection() as HttpURLConnection).apply {
+    fun suche(beta: Boolean = Assistent.e.beta): Neu? {
+        val c = (URL(if (beta) "$QUELLE?per_page=20" else "$QUELLE/latest").openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000; readTimeout = 15_000; setRequestProperty("Accept", "application/vnd.github+json"); setRequestProperty("User-Agent", "SimpleAgent")
         }
         if (c.responseCode == 404) return null // Noch kein Release
         if (c.responseCode != 200) throw IOException("GitHub antwortet mit ${c.responseCode}")
-        val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-        val nr = o.getString("tag_name").removePrefix("v").toIntOrNull() ?: throw IOException("Unbekannte Versionsnummer")
-        if (nr <= BuildConfig.VERSION_CODE) return null
+        return lies(c.inputStream.bufferedReader().use { it.readText() }, BuildConfig.VERSION_CODE)
+    }
+
+    private fun nummer(o: JSONObject) = o.optString("tag_name").removePrefix("v").toIntOrNull()
+
+    /** [t]: ein Release oder die Liste aller, dann zählt das mit der höchsten Nummer. */
+    fun lies(t: String, jetzt: Int): Neu? {
+        val o = if (t.trimStart().startsWith("[")) JSONArray(t).let { a -> (0 until a.length()).map(a::getJSONObject) }
+            .filter { !it.optBoolean("draft") && nummer(it) != null }.maxByOrNull { nummer(it)!! } ?: return null else JSONObject(t)
+        val nr = nummer(o) ?: throw IOException("Unbekannte Versionsnummer")
+        if (nr <= jetzt) return null
         val a = o.getJSONArray("assets")
         val apk = (0 until a.length()).map(a::getJSONObject).find { it.getString("name").endsWith(".apk") } ?: throw IOException("Im Release fehlt die APK")
         return Neu(nr, o.optString("name", "v$nr"), apk.getString("browser_download_url"), apk.getLong("size"), apk.optString("digest").removePrefix("sha256:").takeIf { it.length == 64 })

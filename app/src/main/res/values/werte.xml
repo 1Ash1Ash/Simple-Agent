@@ -17,4 +17,5 @@
         <item name="android:backgroundDimAmount">0.6</item>
     </style>
     <style name="Neon.Fenster" parent="android:Theme.Material.Dialog.NoActionBar" />
+    <string name="vorlesen">Vorlesen</string>
 </resources>

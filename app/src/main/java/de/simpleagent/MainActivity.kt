@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -67,7 +66,7 @@ internal val Hell = Color(0xFFE8E6E3)
 internal val Grau = Color(0xFF9A9DA4)
 internal val Linie = Color(0xFF3A1218)
 
-private val Schrift = FontFamily(Font(R.font.rajdhani_500, FontWeight.Normal), Font(R.font.rajdhani_600, FontWeight.SemiBold), Font(R.font.rajdhani_700, FontWeight.Bold))
+internal val Schrift = FontFamily(Font(R.font.rajdhani_500, FontWeight.Normal), Font(R.font.rajdhani_600, FontWeight.SemiBold), Font(R.font.rajdhani_700, FontWeight.Bold))
 private val Mono = FontFamily(Font(R.font.share_tech_mono))
 
 /** Abgeschrägte Ecken oben rechts und, bei Karten, unten links. */
@@ -77,7 +76,7 @@ private fun ecke(gr: Int, unten: Boolean) = GenericShape { s, _ ->
     if (unten) { lineTo(c, s.height); lineTo(0f, s.height - c) } else lineTo(0f, s.height)
     close()
 }
-private val Kante = ecke(12, true)
+internal val Kante = ecke(12, true)
 private val KnopfKante = ecke(9, false)
 
 class MainActivity : ComponentActivity() {
@@ -85,28 +84,37 @@ class MainActivity : ComponentActivity() {
         super.onCreate(b)
         val leiste = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(leiste, leiste)
+        if (b == null) nimm(intent)
         setContent { Oberflaeche() }
+    }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); nimm(i) }
+
+    /** Text aus "Teilen" oder dem Textmenü einer anderen App. */
+    private fun nimm(i: Intent) {
+        val t = when (i.action) { Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT); Intent.ACTION_PROCESS_TEXT -> i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString(); else -> null }?.take(200_000)
+        if (t.isNullOrBlank()) return
+        Vorleser.stopp(); if (i.action == Intent.ACTION_PROCESS_TEXT) Blatt.sofort = t else Blatt.text = Blatt.text.ifBlank { Assistent.e.notiz }.let { if (it.isBlank()) t else "$it\n\n$t" }; seite.intValue = 3
     }
     override fun onStart() { super.onStart(); sichtbar = true; Updater.taeglich() }
     override fun onStop() { super.onStop(); sichtbar = false }
 
-    companion object { @Volatile var sichtbar = false; private set }
+    companion object { @Volatile var sichtbar = false; private set; internal val seite = mutableIntStateOf(0) }
 }
 
 // ---------- Bausteine ----------
 
-@Composable internal fun T(t: String, farbe: Color = Hell, gr: Int = 16, m: Modifier = Modifier, fett: Boolean = false, mono: Boolean = false, mitte: Boolean = false, weit: Float = 0f) =
-    BasicText(t, m, TextStyle(color = farbe, fontSize = gr.sp, lineHeight = (gr * 1.3).sp, fontWeight = if (fett) FontWeight.Bold else FontWeight.Normal,
+@Composable internal fun T(t: String, farbe: Color = Hell, gr: Int = 16, m: Modifier = Modifier, fett: Boolean = false, mono: Boolean = false, mitte: Boolean = false, weit: Float = 0f, zeilen: Int = Int.MAX_VALUE) =
+    BasicText(t, m, maxLines = zeilen, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(color = farbe, fontSize = gr.sp, lineHeight = (gr * 1.3).sp, fontWeight = if (fett) FontWeight.Bold else FontWeight.Normal,
         fontFamily = if (mono) Mono else Schrift, textAlign = if (mitte) TextAlign.Center else TextAlign.Start, letterSpacing = weit.em))
 
 /** "// Kleine Zeile" in Cyan, darunter der Titel in Rot und ein kurzer Balken. */
-@Composable private fun Kopf(klein: String, t: String) = Column(Modifier.padding(top = 6.dp, bottom = 10.dp)) {
+@Composable internal fun Kopf(klein: String, t: String) = Column(Modifier.padding(top = 6.dp, bottom = 10.dp)) {
     T("// $klein", Cyan, 13, mono = true, weit = .06f)
     T(t.uppercase(), Rot, 30, Modifier.semantics { heading() }, fett = true, weit = .06f)
     Box(Modifier.padding(top = 4.dp).size(28.dp, 3.dp).background(Rot))
 }
 
-@Composable private fun Titel(t: String) = T("// $t", Cyan, 14, Modifier.padding(top = 20.dp, bottom = 6.dp).semantics { heading() }, mono = true, weit = .06f)
+@Composable internal fun Titel(t: String) = T("// $t", Cyan, 14, Modifier.padding(top = 20.dp, bottom = 6.dp).semantics { heading() }, mono = true, weit = .06f)
 
 @Composable internal fun Karte(rand: Color = Linie, inhalt: @Composable ColumnScope.() -> Unit) = Column(
     Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(Kante).background(Flaeche).border(1.dp, rand, Kante).padding(14.dp), content = inhalt)
@@ -158,7 +166,7 @@ private val Stecker = androidx.compose.ui.graphics.vector.PathParser().parsePath
     }
 }
 
-@Composable private fun <A> Wahl(alle: List<Pair<A, String>>, jetzt: A, farbe: (A) -> Color = { Cyan }, tu: (A) -> Unit) = Row(
+@Composable internal fun <A> Wahl(alle: List<Pair<A, String>>, jetzt: A, farbe: (A) -> Color = { Cyan }, tu: (A) -> Unit) = Row(
     Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(6.dp)) {
     alle.forEach { (w, t) ->
         Knopf(t, Modifier.weight(1f).semantics { selected = w == jetzt }, if (w == jetzt) farbe(w) else Grau, voll = w == jetzt, eng = true) { tu(w) }
@@ -168,21 +176,21 @@ private val Stecker = androidx.compose.ui.graphics.vector.PathParser().parsePath
 // ---------- Seiten ----------
 
 @Composable private fun Oberflaeche() {
-    var seite by rememberSaveable { mutableIntStateOf(0) }
-    val seiten = listOf("Start", "Zugriffe", "Befehle", "KI", "System")
+    var seite by MainActivity.seite
+    val seiten = listOf("Start", "Zugriffe", "Befehle", "Text", "KI", "System")
     Column(Modifier.fillMaxSize().background(Nacht).drawBehind {
         drawRect(Brush.verticalGradient(listOf(Rot.copy(alpha = .07f), Color.Transparent), endY = size.height * .35f))
         var y = 0f; while (y < size.height) { drawLine(Color.White.copy(alpha = .012f), Offset(0f, y), Offset(size.width, y)); y += 3.dp.toPx() }
     }.safeDrawingPadding()) {
         Column(Modifier.weight(1f).verticalScroll(key(seite) { rememberScrollState() }).padding(horizontal = 16.dp, vertical = 10.dp)) {
-            when (seite) { 0 -> Start({ seite = 1 }, { seite = 4 }); 1 -> ZugriffeSeite(); 2 -> BefehleSeite(); 3 -> KiSeite(); else -> SystemSeite() }
+            when (seite) { 0 -> Start({ seite = 1 }, { seite = 5 }); 1 -> ZugriffeSeite(); 2 -> BefehleSeite(); 3 -> TextSeite(); 4 -> KiSeite(); else -> SystemSeite() }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Linie))
         Row(Modifier.fillMaxWidth().background(Flaeche)) {
             seiten.forEachIndexed { i, t ->
                 Column(Modifier.weight(1f).clickable(role = Role.Tab) { seite = i }.semantics { selected = seite == i }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(28.dp, 3.dp).background(if (seite == i) Rot else Color.Transparent))
-                    T(t.uppercase(), if (seite == i) Rot else Grau, 15, Modifier.padding(vertical = 15.dp), fett = true)
+                    T(t.uppercase(), if (seite == i) Rot else Grau, 14, Modifier.padding(vertical = 15.dp), fett = true, zeilen = 1)
                 }
             }
         }
@@ -263,10 +271,12 @@ internal fun farbeVon(z: Assistent.Zustand) = when (z) { Assistent.Zustand.AUS -
 
     val keine = stufen.values.all { it == Stufe.AUS }
     val vorne = !keine && !Settings.canDrawOverlays(ctx)
-    if (keine || vorne) {
+    val schlaf = !keine && remember(takt) { !ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) }
+    if (keine || vorne || schlaf) {
         Titel("Noch einrichten")
         if (keine) Karte { T("Alle Zugriffe sind noch aus. Gib zuerst frei, was ich darf."); Knopf("Zugriffe freigeben", Modifier.padding(top = 10.dp), Rot) { zuZugriffen() } }
         if (vorne) Karte { T("Damit ich Apps und Timer auch starten kann, während du etwas anderes benutzt, fehlt „Über anderen Apps anzeigen“."); Knopf("Einrichten", Modifier.padding(top = 10.dp)) { zuSystem() } }
+        if (schlaf) Karte { T("Dein Handy darf mich im Hintergrund zum Stromsparen abschalten. Dann höre ich dich nicht mehr."); Knopf("Beheben", Modifier.padding(top = 10.dp)) { zuSystem() } }
     }
 
     Titel("Verlauf")
@@ -288,7 +298,7 @@ private val TAG = java.time.format.DateTimeFormatter.ofPattern("d.M. HH:mm")
 @Composable internal fun Zeile(z: Eintrag) = Karte(when (z.stand) { Eintrag.Stand.LAEUFT -> Gelb; Eintrag.Stand.WARTET -> Grau; else -> Linie }) {
     T("${z.zeit.format(if (z.zeit.toLocalDate() == java.time.LocalDate.now()) UHR else TAG)}  ${z.ich}", Cyan, 14, mono = true)
     when (z.stand) {
-        Eintrag.Stand.LAEUFT -> T("Läuft …", Gelb, 17, Modifier.padding(top = 4.dp), fett = true)
+        Eintrag.Stand.LAEUFT -> T(z.er.ifEmpty { "Läuft …" }, Gelb, 17, Modifier.padding(top = 4.dp), fett = true)
         Eintrag.Stand.WARTET -> Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             T("Wartet", Grau, 17, fett = true)
             T("Entfernen", Rot, 15, Modifier.clickable(role = Role.Button) { Assistent.verwirf(z.nr) }.padding(12.dp))
@@ -428,13 +438,20 @@ internal object Laden { var stand by mutableStateOf<Float?>(null); var fehler by
     if (art == HelferArt.CLOUD) Karte {
         var k by remember { mutableStateOf("") }; var da by remember { mutableStateOf(e.cloudSchluessel != null) }
         T("Claude", Hell, 18, fett = true)
-        T("Versteht freie Sätze und mehrere Schritte. Kostet je Anfrage ein wenig Geld über deinen eigenen API-Schlüssel (console.anthropic.com). Geschickt wird nur der erkannte Satz, kein Ton.", Grau, 15)
+        T("Versteht freie Sätze und mehrere Schritte. Kostet je Anfrage ein wenig Geld über deinen eigenen API-Schlüssel (console.anthropic.com). Geschickt wird nur der erkannte Satz, kein Ton. Ist der Zugriff erlaubt, baue ich die Verbindung schon beim Weckwort auf, damit es schneller geht.", Grau, 15)
         var c by remember { mutableStateOf(e.cloudModell) }
         Wahl(CloudModell.entries.map { it to it.titel }, c) { c = it; e.cloudModell = it }
         T(c.erklaerung, Grau, 15, Modifier.padding(vertical = 10.dp))
         if (da) { T("Schlüssel ist gespeichert.", Cyan, 14); Knopf("Schlüssel löschen", Modifier.padding(top = 10.dp), Rot) { e.cloudSchluessel = null; da = false } }
         else { Feld(k, "sk-ant-…", geheim = true) { k = it }; Knopf("Speichern", Modifier.padding(top = 10.dp), Rot, true, k.isNotBlank()) { e.cloudSchluessel = k; k = ""; da = e.cloudSchluessel != null } }
         T("Denk daran, „Cloud-KI“ unter Zugriffe freizugeben.", Grau, 15, Modifier.padding(top = 10.dp))
+    }
+    Titel("Gesprochene Antworten")
+    Karte {
+        var a by remember { mutableStateOf(e.sprechweise) }; var ton by remember { mutableStateOf(e.antwortton) }
+        Wahl(Sprechweise.entries.map { it to it.titel }, a) { a = it; e.sprechweise = it }
+        T(a.erklaerung, Grau, 15, Modifier.padding(vertical = 10.dp))
+        if (a != Sprechweise.ALLES) Schalter(ton, "Antwortton", "Ein kurzer Doppelton statt der Stimme, wenn etwas geklappt hat.") { ton = it; e.antwortton = it; if (it) Assistent.fertigton() }
     }
     Titel("Mehrere Fragen")
     Karte {
@@ -445,18 +462,9 @@ internal object Laden { var stand by mutableStateOf<Float?>(null); var fehler by
     Karte {
         var w by remember { mutableStateOf(e.weckwort) }; var datei by remember { mutableStateOf(e.weckwortDatei) }; var info by remember { mutableStateOf<String?>(null) }
         fun neu(t: String) { info = t; if (Dienst.laeuft) info = "$t Schalte das Zuhören einmal aus und wieder ein." }
-        val waehlen = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
-            if (u != null) thread {
-                val probe = java.io.File(ctx.cacheDir, "probe.onnx")
-                val r = try {
-                    ctx.contentResolver.openInputStream(u)!!.use { x -> probe.outputStream().use { a ->
-                        val b = ByteArray(65536); var n = 0; while (true) { val l = x.read(b); if (l < 0) break; n += l; check(n < 50_000_000) { "Datei zu groß" }; a.write(b, 0, l) } } }
-                    WeckwortModell(ctx, probe).close()
-                    probe.copyTo(Dienst.datei(ctx), true)
-                    val name = ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-                    e.weckwortDatei = (name ?: "Eigenes Weckwort").substringBeforeLast('.').replace(Regex("_v?\\d.*$"), "").replace('_', ' ')
-                    "Weckwort-Datei übernommen."
-                } catch (_: Exception) { "Diese Datei ist kein openWakeWord-Modell (.onnx)." } finally { probe.delete() }
+        val waehlen = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { u ->
+            if (u.isNotEmpty()) thread {
+                val r = WeckwortDatei.uebernimm(ctx, u)
                 androidx.core.content.ContextCompat.getMainExecutor(ctx).execute { datei = e.weckwortDatei; neu(r) }
             }
         }
@@ -471,7 +479,7 @@ internal object Laden { var stand by mutableStateOf<Float?>(null); var fehler by
         }
         Spacer(Modifier.height(12.dp))
         T("Als Datei", Hell, 18, fett = true)
-        T("Eigenes Modell im Format openWakeWord (.onnx). Spart Akku, weil die Spracherkennung bis zum Ruf ganz aus bleibt.", Grau, 15)
+        T("openWakeWord und LiveKit (.onnx, .tflite) oder microWakeWord (.tflite, wenn vorhanden zusammen mit der .json). Spart Akku, weil die Spracherkennung bis zum Ruf ganz aus bleibt.", Grau, 15)
         Knopf("Datei auswählen", Modifier.padding(top = 10.dp)) { waehlen.launch(arrayOf("*/*")) }
         info?.let { T(it, Gelb, 14, Modifier.padding(top = 10.dp)) }
     }
@@ -554,6 +562,27 @@ internal fun java.io.InputStream.readNBytes_(max: Int): ByteArray {
         T("Nur damit darf ich Apps, Timer und Navigation starten, während du etwas anderes benutzt. Ohne das bekommst du eine Benachrichtigung zum Antippen.", Grau, 15)
         Knopf(if (Settings.canDrawOverlays(ctx)) "Ist erlaubt" else "Erlauben", Modifier.padding(top = 10.dp)) { oeffne(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, paket), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) }
     }
+    Karte {
+        val frei = ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
+        T("Nicht schlafen legen", Hell, 18, fett = true)
+        T("Damit das Handy das Zuhören im Hintergrund nicht zum Stromsparen beendet. Bei Samsung, Xiaomi, Huawei, Oppo und OnePlus stell in den App-Einstellungen außerdem den Akku auf „Nicht eingeschränkt“.", Grau, 15)
+        if (!frei) Knopf("Erlauben", Modifier.padding(top = 10.dp), Rot, true) { oeffne(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, paket), Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        else T("Ist erlaubt.", Cyan, 15, Modifier.padding(top = 8.dp))
+        Knopf("App-Einstellungen", Modifier.padding(top = 10.dp)) { oeffne(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, paket)) }
+        remember { Ende.zuletzt(ctx) }?.let { T("Zuletzt vom Handy beendet: $it", Gelb, 14, Modifier.padding(top = 10.dp), mono = true) }
+    }
+    Karte {
+        var ein by remember { mutableStateOf(e.einblenden) }
+        Schalter(ein, "Fenster beim Rufen", "Sagst du das Weckwort, erscheint unten ein Fenster über der App, die gerade offen ist. Braucht die Erlaubnis darüber.") { ein = it; e.einblenden = it }
+    }
+    Titel("Mikrofon")
+    Karte {
+        var w by remember { mutableStateOf(e.mikrofon) }
+        Wahl(MikrofonWahl.entries.map { it to it.titel }, w) { w = it; e.mikrofon = it }
+        T(w.erklaerung, Grau, 15, Modifier.padding(top = 10.dp))
+        T("Gefunden: " + Mikrofone.alle(ctx).joinToString().ifEmpty { "Handy" }, Cyan, 14, Modifier.padding(top = 10.dp), mono = true)
+        Mikrofone.jetzt?.let { T("Hört gerade: $it", Gelb, 14, Modifier.padding(top = 4.dp), mono = true) }
+    }
     Titel("Schnell rufen")
     Karte {
         T("Assistent des Handys", Hell, 18, fett = true)
@@ -610,5 +639,9 @@ internal fun java.io.InputStream.readNBytes_(max: Int): ByteArray {
         var selbst by remember { mutableStateOf(e.updatesSuchen) }
         Spacer(Modifier.height(6.dp))
         Schalter(selbst, "Selbst nachsehen", "Einmal am Tag beim Öffnen der App bei GitHub. Installiert wird nur, wenn du tippst.") { selbst = it; e.updatesSuchen = it }
+        var beta by remember { mutableStateOf(e.beta) }
+        Schalter(beta, "Beta-Versionen", "Neues früher bekommen, dafür weniger erprobt. Schaltest du das aus, bleibt deine Version, bis eine neuere fertige erscheint.") {
+            beta = it; e.beta = it; e.letzteSuche = 0; Laden.neu = null; info = "Installiert: Version ${BuildConfig.VERSION_NAME}"
+        }
     }
 }

@@ -1,4 +1,4 @@
-// Dünne Brücke zu llama.cpp: laden, einmal antworten, freigeben.
+// Dünne Brücke zu llama.cpp: laden, Stück für Stück antworten, freigeben.
 #include <android/log.h>
 #include <jni.h>
 
@@ -20,6 +20,9 @@ struct Modell {
     llama_context *c;
     // Gelesene Vorspanne samt Zustand: Anleitung und Beispiele sind bei jedem Satz gleich.
     std::map<std::string, std::vector<uint8_t>> staende;
+    // Die laufende Antwort.
+    llama_sampler *s = nullptr;
+    int uebrig = 0;
 };
 
 std::string text(JNIEnv *j, jbyteArray a) {
@@ -29,6 +32,8 @@ std::string text(JNIEnv *j, jbyteArray a) {
 }
 
 void wirf(JNIEnv *j, const char *m) { j->ThrowNew(j->FindClass("java/lang/IllegalStateException"), m); }
+
+constexpr const char *GESCHEITERT = "Das Modell ist beim Antworten gescheitert.";
 
 bool fuettere(llama_context *c, std::vector<llama_token> &t) {
     const int n = (int) llama_n_batch(c);
@@ -96,42 +101,49 @@ Java_de_simpleagent_Llama_lade(JNIEnv *j, jclass, jbyteArray ordner, jbyteArray 
     return reinterpret_cast<jlong>(new Modell{m, c, {}});
 }
 
-extern "C" JNIEXPORT jbyteArray JNICALL
-Java_de_simpleagent_Llama_antworte(JNIEnv *j, jclass, jlong p, jbyteArray vorspann, jbyteArray lager, jbyteArray frage, jbyteArray grammatik, jint hoechstens) {
+/** Liest die Frage. Die Antwort holt Kotlin danach Stück für Stück mit weiter(). */
+extern "C" JNIEXPORT void JNICALL
+Java_de_simpleagent_Llama_beginne(JNIEnv *j, jclass, jlong p, jbyteArray vorspann, jbyteArray lager, jbyteArray frage, jbyteArray grammatik, jint hoechstens) {
     auto *x = reinterpret_cast<Modell *>(p);
     const llama_vocab *v = llama_model_get_vocab(x->m);
-    std::string f = text(j, frage), g = text(j, grammatik), vorn = text(j, vorspann), aus;
+    if (x->s) { llama_sampler_free(x->s); x->s = nullptr; }
+    std::string f = text(j, frage), g = text(j, grammatik), vorn = text(j, vorspann);
     auto zerlege = [&](const std::string &q) {
         std::vector<llama_token> t(q.size() + 8);
         t.resize(std::max(0, llama_tokenize(v, q.data(), (int) q.size(), t.data(), (int) t.size(), false, true)));
         return t;
     };
     auto tv = zerlege(vorn), t = zerlege(f);
-    if (t.empty() || (int) (tv.size() + t.size()) + hoechstens > (int) llama_n_ctx(x->c)) { wirf(j, "Der Text ist zu lang."); return nullptr; }
+    if (t.empty() || (int) (tv.size() + t.size()) + hoechstens > (int) llama_n_ctx(x->c)) { wirf(j, "Der Text ist zu lang."); return; }
 
-    bool ok = vorbereitet(x, vorn, text(j, lager), tv);
     llama_sampler *s = llama_sampler_chain_init(llama_sampler_chain_default_params());
     if (!g.empty()) {
         llama_sampler *gs = llama_sampler_init_grammar(v, g.c_str(), "root");
-        if (!gs) { llama_sampler_free(s); wirf(j, "Grammatik fehlerhaft."); return nullptr; }
+        if (!gs) { llama_sampler_free(s); wirf(j, "Grammatik fehlerhaft."); return; }
         llama_sampler_chain_add(s, gs);
     }
     llama_sampler_chain_add(s, llama_sampler_init_greedy());
+    if (!vorbereitet(x, vorn, text(j, lager), tv) || !fuettere(x->c, t)) { llama_sampler_free(s); wirf(j, GESCHEITERT); return; }
+    x->s = s; x->uebrig = hoechstens;
+}
 
-    ok = ok && fuettere(x->c, t);
-    for (int i = 0; ok && i < hoechstens; i++) {
-        llama_token k = llama_sampler_sample(s, x->c, -1);
-        if (llama_vocab_is_eog(v, k)) break;
-        char b[256];
-        int l = llama_token_to_piece(v, k, b, sizeof b, 0, false);
-        if (l > 0) aus.append(b, l);
-        std::vector<llama_token> e{k};
-        ok = fuettere(x->c, e);
-    }
-    llama_sampler_free(s);
-    if (!ok) { wirf(j, "Das Modell ist beim Antworten gescheitert."); return nullptr; }
-    jbyteArray r = j->NewByteArray((jsize) aus.size());
-    j->SetByteArrayRegion(r, 0, (jsize) aus.size(), reinterpret_cast<const jbyte *>(aus.data()));
+/** Das nächste Stück der Antwort, null am Ende. */
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_de_simpleagent_Llama_weiter(JNIEnv *j, jclass, jlong p) {
+    auto *x = reinterpret_cast<Modell *>(p);
+    const llama_vocab *v = llama_model_get_vocab(x->m);
+    if (!x->s) return nullptr;
+    auto ende = [&] { llama_sampler_free(x->s); x->s = nullptr; };
+    if (x->uebrig-- <= 0) { ende(); return nullptr; }
+    llama_token k = llama_sampler_sample(x->s, x->c, -1);
+    if (llama_vocab_is_eog(v, k)) { ende(); return nullptr; }
+    char b[256];
+    int l = std::max(0, llama_token_to_piece(v, k, b, sizeof b, 0, false));
+    // Nach dem letzten Stück muss nichts mehr gelesen werden.
+    std::vector<llama_token> e{k};
+    if (x->uebrig > 0 && !fuettere(x->c, e)) { ende(); wirf(j, GESCHEITERT); return nullptr; }
+    jbyteArray r = j->NewByteArray(l);
+    j->SetByteArrayRegion(r, 0, l, reinterpret_cast<const jbyte *>(b));
     return r;
 }
 
@@ -150,6 +162,7 @@ Java_de_simpleagent_Llama_vorwaermen(JNIEnv *j, jclass, jlong p, jbyteArray vors
 extern "C" JNIEXPORT void JNICALL
 Java_de_simpleagent_Llama_frei(JNIEnv *, jclass, jlong p) {
     auto *x = reinterpret_cast<Modell *>(p);
+    if (x->s) llama_sampler_free(x->s);
     llama_free(x->c);
     llama_model_free(x->m);
     delete x;

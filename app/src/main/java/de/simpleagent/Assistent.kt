@@ -9,6 +9,7 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -55,7 +56,11 @@ object Assistent : Umgebung {
 
     var zustand by mutableStateOf(Zustand.AUS)
     var offeneFrage by mutableStateOf<String?>(null); private set
+    /** Das Weckwort war undeutlich. */
+    var zweifel by mutableStateOf(false)
     var mitschrift by mutableStateOf("")
+    /** Lautstärke am Mikrofon, 0 bis 1, für die Tonwelle. */
+    var pegel by mutableFloatStateOf(0f)
     val verlauf = mutableStateListOf<Eintrag>()
     @Volatile private var antwort: CompletableFuture<Boolean?>? = null
     @Volatile var spricht = false; private set
@@ -127,29 +132,37 @@ object Assistent : Umgebung {
     fun verwirf(nr: Long) = haupt { verlauf.removeAll { it.nr == nr && it.stand == Eintrag.Stand.WARTET }; weg.add(nr) }
     private val weg = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
-    /** Die Frage steht sofort im Verlauf und wartet dort, bis sie dran ist. [ohneRuf]: ohne Weckwort direkt nach einer anderen gesagt. */
-    fun frage(satz: String, laut: Boolean, ohneRuf: Boolean = false) {
+    /**
+     * Die Frage steht sofort im Verlauf und wartet dort, bis sie dran ist. [ohneRuf]: ohne Weckwort direkt nach einer anderen gesagt.
+     * [nurSicher]: Vielleicht war ich gar nicht gemeint. Dann bleibt der Helfer aus, und nur ein Befehl kommt in den Verlauf.
+     */
+    fun frage(satz: String, laut: Boolean, ohneRuf: Boolean = false, nurSicher: Boolean = false) {
         laufend.incrementAndGet()
         val nr = zaehler.incrementAndGet()
         // Nur was nach der Gegenfrage kommt, kann sie beantworten. Schon wartende Fragen nicht.
         val davor = offen?.takeIf { System.currentTimeMillis() < offenBis }; offen = null
-        haupt { mitschrift = ""; verlauf.add(0, Eintrag(nr, LocalDateTime.now().withNano(0), satz, stand = Eintrag.Stand.WARTET)) }
+        haupt { mitschrift = ""; if (!nurSicher) verlauf.add(0, Eintrag(nr, LocalDateTime.now().withNano(0), satz, stand = Eintrag.Stand.WARTET)) }
         zeige()
         arbeit.execute {
             if (weg.remove(nr)) { laufend.decrementAndGet(); zeige(); return@execute }
             aendere(nr) { it.copy(stand = Eintrag.Stand.LAEUFT) }
-            val beginn = System.nanoTime(); gewartet = 0
-            val a = try { Gehirn(this).antworte(satz, davor) } catch (f: Exception) {
+            val beginn = System.nanoTime(); gewartet = 0; val teile = mutableListOf<String>(); ohneHelfer = nurSicher
+            val a = try { Gehirn(this) { s ->
+                // Der erste Satz einer langen Antwort klingt schon, während das Modell den nächsten schreibt.
+                teile += s; aendere(nr) { it.copy(er = teile.joinToString(" ")) }
+                if (laut) mund.execute { sag(s) }
+            }.antworte(satz, davor) } catch (f: Exception) {
                 android.util.Log.e("SimpleAgent", "Befehl gescheitert", f); Antwort("Das hat leider nicht geklappt.")
             }
             val pfad = (a.wege.joinToString(" + ") { it.text } + " · " + "%.1f s".format(java.util.Locale.GERMAN, (System.nanoTime() - beginn - gewartet) / 1e9)).removePrefix(" · ")
-            aendere(nr) { it.copy(er = a.text, weg = pfad, stand = Eintrag.Stand.FERTIG) }
+            if (!nurSicher) aendere(nr) { it.copy(er = a.text, weg = pfad, stand = Eintrag.Stand.FERTIG) }
+            else if (a.wege != listOf(Weg.KEINER)) haupt { verlauf.add(0, Eintrag(nr, LocalDateTime.now().withNano(0), satz, a.text, pfad)); merke() }
             if (a.offen != null) { offen = a.offen; offenBis = System.currentTimeMillis() + 30_000 }
             // Was ohne Weckwort kam und kein Befehl war, galt wohl nicht mir: still bleiben und nicht weiter zuhören.
             val still = !laut || ohneRuf && a.wege == listOf(Weg.KEINER)
             mund.execute {
                 try {
-                    if (!still) { sag(a.text); if (a.offen != null) nachhaken = Dienst.laeuft else weiter = Dienst.laeuft && e.hintereinander }
+                    if (!still) { if (e.sprechweise.spricht(a.art)) sag(rest(a.text, teile)) else if (e.antwortton) fertigton(); if (a.offen != null) nachhaken = Dienst.laeuft else weiter = Dienst.laeuft && e.hintereinander }
                 } finally { laufend.decrementAndGet(); zeige() }
             }
             // Das große Modell belegt viel Arbeitsspeicher; nach fünf Minuten Ruhe wieder freigeben.
@@ -157,10 +170,21 @@ object Assistent : Umgebung {
         }
     }
 
+    /** Was von [t] noch nicht gesprochen ist. */
+    private fun rest(t: String, gesagt: List<String>): String {
+        var i = 0
+        for (g in gesagt) { val k = t.indexOf(g, i); if (k < 0) return t; i = k + g.length }
+        return t.substring(i).trim()
+    }
+
+    /** Die Stimme braucht zum Laden einige Sekunden. Besser vor der ersten Antwort als mittendrin. */
+    fun stimmeBereit() { mund.execute { try { Stimme.bereite(ctx) } catch (f: Exception) { android.util.Log.e("SimpleAgent", "Stimme", f) } } }
+
     private fun spaeterEntladen() { entladen?.cancel(false); entladen = aufraeumen.schedule({ vorab.execute { HandyModell.entlade() } }, 5, TimeUnit.MINUTES) }
 
     /** Lädt das Handy-Modell, sobald jemand ruft. Bis der Satz zu Ende ist, ist es meist schon bereit. */
     fun bereite() {
+        if (e.helfer == HelferArt.CLOUD && stufe(Zugriffe.CLOUD) == Stufe.ERLAUBT) vorab.execute { CloudHelfer(e.cloudSchluessel, e.cloudModell).bereite() }
         if (e.helfer != HelferArt.HANDY) return
         vorab.execute { try { HandyHelfer(ctx).bereite() } catch (f: Throwable) { android.util.Log.e("SimpleAgent", "Vorladen", f) } }
         spaeterEntladen()
@@ -168,16 +192,21 @@ object Assistent : Umgebung {
 
     /** Nur im Faden [mund]. Fällt niemandem ins Wort. */
     private fun sag(t: String) {
+        if (t.isBlank()) return
         val bis = System.currentTimeMillis() + 12_000
         while (redest && System.currentTimeMillis() < bis) Thread.sleep(50)
         spricht = true; zeige()
         try { Stimme.sprich(ctx, t) } catch (f: Exception) { android.util.Log.e("SimpleAgent", "Stimme", f) } finally { spricht = false; zeige() }
     }
 
-    fun piep() = runCatching {
-        val g = ToneGenerator(AudioManager.STREAM_MUSIC, 60); g.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
-        aufraeumen.schedule({ g.release() }, 400, TimeUnit.MILLISECONDS)
-    }
+    /** Zweimal kurz: Erledigt. */
+    fun fertigton() = ton(ToneGenerator.TONE_PROP_ACK, 250)
+    /** Einmal kurz: Ich höre. */
+    fun piep() = ton(ToneGenerator.TONE_PROP_BEEP, 120)
+    private fun ton(art: Int, ms: Int) { runCatching {
+        val g = ToneGenerator(AudioManager.STREAM_MUSIC, 60); g.startTone(art, ms)
+        aufraeumen.schedule({ g.release() }, ms + 300L, TimeUnit.MILLISECONDS)
+    } }
 
     fun fehler(t: String) = haupt { verlauf.add(0, Eintrag(zaehler.incrementAndGet(), LocalDateTime.now().withNano(0), "System", t)); merke() }
 
@@ -198,7 +227,8 @@ object Assistent : Umgebung {
     override fun eigeneBefehle() = e.saetze
     override fun planeSchritt(s: Schritt) = aktionen.planeSchritt(s)
     override fun erkenne(satz: String) = erkenner.befehl(satz)
-    override fun helfer(): Helfer? = when (e.helfer) {
+    @Volatile private var ohneHelfer = false
+    override fun helfer(): Helfer? = if (ohneHelfer) null else when (e.helfer) {
         HelferArt.KEINER -> null
         HelferArt.HANDY -> HandyHelfer(ctx)
         HelferArt.CLOUD -> CloudHelfer(e.cloudSchluessel, e.cloudModell)
@@ -210,6 +240,7 @@ object Assistent : Umgebung {
     override fun frage(text: String): Boolean {
         val seit = System.nanoTime()
         haupt { offeneFrage = text }
+        if (Dienst.laeuft) Obenauf.zeige()
         val nm = ctx.getSystemService(NotificationManager::class.java)
         fun knopf(name: String, ja: Boolean) = Notification.Action.Builder(null, name, PendingIntent.getBroadcast(ctx, if (ja) 1 else 2,
             Intent(ctx, AntwortEmpfaenger::class.java).putExtra("ja", ja), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

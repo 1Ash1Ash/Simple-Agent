@@ -47,10 +47,42 @@ object Regeln {
             ?.let { g -> return Befehl("termine_lesen", zeit = g.drop(1).first { it.isNotEmpty() }) }
         m("(?:navigiere|navigier|bring mich|route|navigation)(?: mich)? (?:nach|zur|zum|zu) (.+)")?.let { return Befehl("navigation", text = it[1]) }
         wetter(t)?.let { return it }
+        lied(t)?.let { return Befehl("musik", text = it, wert = "start") }
         m("(?:öffne|öffnet|starte) (?:die |den |das )?(?:app )?(.+?)(?: app)?")?.let { g ->
             if (!Regex("timer|wecker|musik|lied|stoppuhr|navigation|playlist").containsMatchIn(g[1])) return Befehl("app_oeffnen", text = g[1])
         }
         return null
+    }
+
+    private val fertig = Regex("^(?:sag mir )?(?:wie spät (?:ist es|haben wir es)|wie ?viel uhr (?:ist es|haben wir)|welcher (?:wochen)?tag ist heute|welches datum haben wir)$")
+    private val haengt = Regex("(?:^|\\s)(?:und|oder|dann|der|die|das|den|dem|ein|eine|einen|mein|meine|meinen|auf|für|von|vom|in|im|nach|um|am|an die|bis|zu|zum|zur|mit|bei|mir|mich|bitte|timer|wecker|termin|spiel|spiele|öffne|starte|navigiere|weck|stell|stelle|mach|schalte|wie|was|wer|wo|wann|warum|ist)$")
+
+    /**
+     * So viele Sekunden Stille beenden den Satz. Ist er sicher vollständig, geht es sofort los;
+     * hört er mitten drin auf, darf man noch überlegen.
+     */
+    fun pause(text: String): Double {
+        val t = glatt(text)
+        if (t.isEmpty()) return 0.6
+        val b = finde(t)
+        return when {
+            fertig.matches(t) || b != null && (b.aktion in setOf("lampe", "lautstaerke", "wecker_aus", "timer_aus", "wecker_zeigen", "timer_zeigen") || b.aktion == "musik" && b.wert != "start") -> 0.4
+            haengt.containsMatchIn(t) -> 1.4
+            else -> 0.75
+        }
+    }
+
+    private val keinTitel = Regex("(?:nächste[ns]?|letzte[ns]?|vorherige[ns]?|vorige[ns]?|andere[ns]?|davor|eben|vorhin|weiter|nochmal|was|etwas|musik|lied|song|ein|eins)")
+    /** "Spiel Bohemian Rhapsody von Queen", "ich will das Lied Westerland hören". Liefert Titel und Interpret. */
+    private fun lied(t: String): String? {
+        val g = Regex("^(?:spiel|spiele|spielt)(?: mir| uns)?(?: jetzt)? (.+?)(?: ab| an| vor)?$").find(t)?.groupValues
+            ?: Regex("^(?:ich (?:will|möchte)|lass (?:mich|uns)) (?:gerne |jetzt )?((?:das lied|den song|die band|das album|musik von|(?:et)?was von) .+?) hören$").find(t)?.groupValues ?: return null
+        val rest = g[1].replace(Regex("^(?:(?:das |ein )?(?:lied|stück)|(?:den |einen )?(?:song|titel)|(?:das )?album|(?:die )?band|(?:musik|(?:et)?was|lieder|songs) von) "), "").trim()
+        // "spiel ein Spiel mit mir" ist kein Lied, "spiel das nächste Lied" kein Titel.
+        if (rest.isEmpty() || Regex("\\b(?:spiel|quiz|schach|karten|mit mir)\\b").containsMatchIn(rest)) return null
+        if (rest.split(" ").all { keinTitel.matches(it) || it in setOf("das", "den", "die", "von", "bisschen", "irgend", "irgendwas") }) return null
+        if (Regex("^(?:das |den )?(?:nächste|letzte|vorherige|vorige|andere)[ns]? (?:lied|song|titel|stück)").containsMatchIn(rest) || Regex("^(?:davor|von eben|von vorhin)\\b").containsMatchIn(rest)) return null
+        return rest
     }
 
     private val wetterfrage = Regex("^(?:" + listOf(

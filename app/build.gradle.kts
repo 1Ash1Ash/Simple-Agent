@@ -12,10 +12,13 @@ android {
     defaultConfig {
         applicationId = "de.simpleagent"
         minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 36
         // In GitHub Actions zählt die Laufnummer hoch, damit jedes Update als neuer gilt.
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = "1.$versionCode"
+        val beta = rootProject.file("KANAL").readText().trim() == "beta"
+        versionName = "1.$versionCode" + if (beta) " Beta" else ""
+        buildConfigField("boolean", "BETA", "$beta")
         ndk { abiFilters += (providers.gradleProperty("abi").getOrElse("arm64-v8a")).split(",") }
         externalNativeBuild {
             cmake {
@@ -64,7 +67,11 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.core:core-ktx:1.17.0")
+    // Nur für Weckwort-Dateien im Format .tflite, angesprochen aus weckwort.cpp.
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
     implementation("com.anthropic:anthropic-java:3.27.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("junit:junit:4.13.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
     testImplementation(platform("androidx.compose:compose-bom:2025.10.01"))

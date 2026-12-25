@@ -154,11 +154,11 @@ class SofortTest {
 class GehirnTest {
     private inner class Test_(var stufen: Map<Zugriff, Stufe> = emptyMap(), var ja: Boolean = true, val echt: Erkenner? = null) : Umgebung {
         val getan = mutableListOf<String>(); val gefragt = mutableListOf<String>()
-        var geplant = 0; var hilfe: Hilfe? = null; var gesendet = 0
+        var fehler: String? = null; var geplant = 0; var hilfe: Hilfe? = null; var gesendet = 0
         var apps = emptyList<EigeneApp>(); var saetze = emptyList<EigenerSatz>()
         override fun stufe(z: Zugriff) = stufen[z] ?: Stufe.AUS
         override fun frage(text: String): Boolean { gefragt += text; return ja }
-        override fun plane(b: Befehl): Plan { geplant++; return Plan(Zugriffe.fuer(b.aktion)!!, "${b.aktion} ${b.wert}") { getan += b.aktion; "ok" } }
+        override fun plane(b: Befehl): Plan { geplant++; return Plan(Zugriffe.fuer(b.aktion)!!, "${b.aktion} ${b.wert}") { fehler?.let { throw Hinweis(it) }; getan += b.aktion; "ok" } }
         override fun eigeneApps() = apps
         override fun planeEigene(app: EigeneApp, b: EigenerBefehl, text: String) = Plan(app.zugriff, b.name) { getan += "${b.name}:$text"; "ok" }
         override fun eigeneBefehle() = saetze
@@ -167,10 +167,51 @@ class GehirnTest {
         override fun sofort(satz: String) = Sofort.antwort(satz, LocalDateTime.of(2026, 12, 24, 20, 5)) { 80 }
         override fun helfer() = hilfe?.let { h -> object : Helfer {
             override val zugriff = Zugriffe.CLOUD; override val weg = Weg.CLOUD
-            override fun hilf(satz: String, apps: List<EigeneApp>): Hilfe { gesendet++; return h }
+            override fun hilf(satz: String, apps: List<EigeneApp>, stueck: (String) -> Unit): Hilfe { gesendet++; return h }
         } }
     }
 
+    @Test fun headsetGehtVor() {
+        val (b, k, h) = Mikrofone.Art.entries; val auto = MikrofonWahl.AUTO
+        assertEquals(listOf(b, h), Mikrofone.reihe(setOf(b, h), auto, true))
+        assertEquals("Musik soll nicht wie am Telefon klingen", listOf(h), Mikrofone.reihe(setOf(b, h), auto, false))
+        assertEquals(listOf(k, b, h), Mikrofone.reihe(setOf(b, k, h), auto, true))
+        assertEquals(listOf(b, h), Mikrofone.reihe(setOf(b, h), MikrofonWahl.HEADSET, false))
+        assertEquals(listOf(h), Mikrofone.reihe(setOf(b, k, h), MikrofonWahl.HANDY, true)); assertEquals(listOf(h), Mikrofone.reihe(emptySet(), auto, true))
+    }
+    @Test fun pauseRichtetSichNachDemSatz() {
+        for (s in listOf("Taschenlampe an", "Mach die Taschenlampe aus", "Lauter", "Wie spät ist es?", "Musik aus")) assertTrue(s, Regeln.pause(s) < 0.5)
+        for (s in listOf("Stell einen Timer auf", "Navigiere nach", "Mach die Taschenlampe an und", "Spiel")) assertTrue(s, Regeln.pause(s) > 1)
+        // Hier könnte noch etwas kommen: „und dreißig Sekunden“, „Uhr dreißig“, „von Queen“.
+        for (s in listOf("Timer fünf Minuten", "Weck mich um sieben", "Spiel Musik", "Wie alt ist die Erde")) assertEquals(s, 0.75, Regeln.pause(s), 0.0)
+    }
+    @Test fun antwortKommtSatzweise() {
+        for (t in listOf("Am 24. Dez", "Fertig.", "Sie ist ca. 4,5 Milliarden", "Fertig. ")) assertEquals(t, 0, HandyModell.fertigerSatz(t, 0))
+        assertEquals(8, HandyModell.fertigerSatz("Gut so. U", 0))
+        assertEquals(listOf("Am 24. Dezember um 18.30 Uhr.", "Das gilt z. B. hier."), Vorleser.saetze("Am 24. Dezember um 18.30 Uhr. Das gilt z. B. hier."))
+    }
+    @Test fun betaNurWennGewuenscht() {
+        fun r(nr: String, vor: Boolean, entwurf: Boolean = false) = """{"tag_name":"$nr","name":"$nr","prerelease":$vor,"draft":$entwurf,"assets":[{"name":"a.apk","browser_download_url":"u","size":5}]}"""
+        assertEquals(12, Updater.lies("[${r("v9", false)},${r("v12", true)},${r("v13", true, true)},${r("alt", false)}]", 3)?.nummer)
+        assertNull(Updater.lies("[${r("v12", true)}]", 12)); assertNull(Updater.lies("[]", 3)); assertNull(Updater.lies(r("v9", false), 12))
+        assertEquals(9, Updater.lies(r("v9", false), 3)?.nummer)
+    }
+    @Test fun nurBestaetigungenBleibenStumm() {
+        val frei = Zugriffe.FEST.associateWith { Stufe.ERLAUBT }
+        fun art(s: String, u: Test_ = Test_(frei)) = Gehirn(u).antworte(s).art
+        assertEquals(AntwortArt.ERLEDIGT, art("taschenlampe an"))
+        assertEquals(AntwortArt.ERLEDIGT_WICHTIG, art("timer 5 minuten"))
+        assertEquals(AntwortArt.ERLEDIGT_WICHTIG, art("taschenlampe an und timer 5 minuten"))
+        assertEquals(AntwortArt.AUSKUNFT, art("taschenlampe an und wie spät ist es"))
+        assertEquals(AntwortArt.AUSKUNFT, art("wie spät ist es"))
+        assertEquals(AntwortArt.AUSKUNFT, art("wie wird das wetter in köln"))
+        assertEquals(AntwortArt.AUSKUNFT, art("taschenlampe an", Test_()))
+        assertEquals(AntwortArt.AUSKUNFT, art("taschenlampe an", Test_(mapOf(Zugriffe.LAMPE to Stufe.FRAGEN), ja = false)))
+        assertEquals(AntwortArt.AUSKUNFT, art("taschenlampe an", Test_(frei).apply { fehler = "Keine Lampe." }))
+        assertEquals(listOf(false, true, true), AntwortArt.entries.map(Sprechweise.WENIGER::spricht))
+        assertEquals(listOf(false, false, true), AntwortArt.entries.map(Sprechweise.WENIG::spricht))
+        assertTrue(AntwortArt.entries.all(Sprechweise.ALLES::spricht))
+    }
     @Test fun ausFuehrtNichtsAus() {
         val u = Test_(); assertTrue(Gehirn(u).verarbeite("taschenlampe an").contains("ist aus"))
         assertEquals(0, u.geplant); assertTrue(u.getan.isEmpty())
@@ -215,6 +256,19 @@ class GehirnTest {
         val w = Test_(alle); Gehirn(w).verarbeite("timer auf eine stunde und zehn minuten"); assertEquals(listOf("timer"), w.getan)
         // Jeder Teil braucht seine eigene Freigabe
         val x = Test_(mapOf(Zugriffe.LAMPE to Stufe.ERLAUBT)); Gehirn(x).verarbeite("öffne spotify und mach die taschenlampe an"); assertEquals(listOf("lampe"), x.getan)
+    }
+    @Test fun vorlesenTeiltSinnvoll() {
+        assertEquals(listOf("Hallo Welt.", "Wie geht es?", "Gut"), Vorleser.saetze("Hallo Welt. Wie geht es?\n\n - \nGut"))
+        val lang = "wort, ".repeat(200); val l = Vorleser.saetze(lang)
+        assertTrue(l.all { it.length <= 221 }); assertEquals(lang.filter { it.isLetter() }, l.joinToString("").filter { it.isLetter() })
+        assertEquals(1000, Vorleser.saetze("x".repeat(1000)).sumOf { it.length })
+    }
+    @Test fun liedwunsch() {
+        for ((satz, titel) in mapOf("Spiel Bohemian Rhapsody von Queen" to "bohemian rhapsody von queen", "Spiele bitte das Lied Westerland ab" to "westerland",
+            "Spiel mir was von den Ärzten" to "den ärzten", "Spiel Musik von Queen" to "queen", "Ich möchte das Lied Hey Jude hören" to "hey jude", "Spiel mal Atemlos" to "atemlos"))
+            assertEquals(satz, Befehl("musik", text = titel, wert = "start"), Regeln.finde(satz))
+        for (satz in listOf("Spiel Musik", "Spiel etwas Musik", "Spiel das nächste Lied", "Spiel das Lied davor nochmal", "Spiel ein anderes Lied", "Spiel ein Spiel mit mir", "Spiel ein Quiz", "Spiel was", "Spiel weiter", "Wie steht es im Spiel"))
+            assertEquals(satz, "", Regeln.finde(satz)?.text.orEmpty())
     }
     @Test fun wegStehtDabei() {
         val alle = Zugriffe.FEST.associateWith { Stufe.ERLAUBT }; val echt = Erkenner(File("src/main/assets/erkenner.bin").inputStream())
