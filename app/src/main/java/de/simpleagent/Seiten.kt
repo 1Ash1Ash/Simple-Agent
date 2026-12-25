@@ -88,23 +88,24 @@ private val GRUPPEN = listOf(
 @Composable internal fun WeckwortSeite() {
     val ctx = LocalContext.current; val e = Assistent.e
     var w by remember { mutableStateOf(e.weckwort) }; var datei by remember { mutableStateOf(e.weckwortDatei) }; var info by remember { mutableStateOf<String?>(null) }
-    fun neu(t: String) { info = if (Dienst.laeuft) "$t Schalte das Zuhören einmal aus und wieder ein." else t }
+    fun neu(t: String) { info = t; Dienst.neuesWort = true }
     val waehlen = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { u ->
         if (u.isNotEmpty()) thread {
             val r = WeckwortDatei.uebernimm(ctx, u)
             androidx.core.content.ContextCompat.getMainExecutor(ctx).execute { datei = e.weckwortDatei; neu(r) }
         }
     }
+    val eingebaut = remember(info, datei) { e.weckwort.lowercase().removePrefix("hey ").trim() == "computer" }
     info?.let { Karte(Gelb) { T(it, Gelb) } }
     if (datei == null) {
         Titel("Als Wort")
         Karte {
-            Feld(w, "Computer") { w = it }
+            Feld(w, "Dein Weckwort") { w = it }
             Knopf("Speichern", Modifier.padding(top = 10.dp)) { e.weckwort = w; w = e.weckwort; neu("Weckwort ist „$w“.") }
-            T("„Computer“ geht am besten, dafür ist ein eigenes kleines Modell eingebaut. Kurze Namen wie „Nova“ werden oft falsch gehört.", Grau, 15, Modifier.padding(top = 10.dp))
+            T(if (eingebaut) "Dafür ist ein eigenes kleines Modell eingebaut, deshalb geht es am besten." else "Längere, seltene Wörter gehen besser als kurze. Am genauesten ist das eingebaute Wort, dafür das Feld leeren und speichern.", Grau, 15, Modifier.padding(top = 10.dp))
         }
     }
-    if (datei == null && e.weckwort.lowercase().removePrefix("hey ").trim() == "computer") {
+    if (datei == null && eingebaut) {
         LaunchedEffect(Unit) { Einsprechen.zaehle(ctx) }
         DisposableEffect(Unit) { onDispose { Einsprechen.stopp() } }
         val darf = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) Einsprechen.start(ctx) else info = "Ohne Mikrofon geht das nicht." }
@@ -112,11 +113,11 @@ private val GRUPPEN = listOf(
         Titel("Deine Stimme")
         Karte(if (s != null) Cyan else Linie) {
             if (s != null) {
-                T("Sag jetzt „Computer“", Cyan, 24, fett = true)
+                T("Sag jetzt „${e.weckwort}“", Cyan, 24, fett = true)
                 T("${s + 1} von ${Einsprechen.ANZAHL}. Nach jedem Mal piept es. Sprich mal lauter, mal leiser, auch von weiter weg.", Hell, 16)
             } else {
                 T(if (da > 0) "Eingesprochen: $da Mal" else "Weckwort einsprechen", Hell, 18, fett = true)
-                T("Sag ${Einsprechen.ANZAHL} Mal „Computer“, dann erkenne ich dich besser. Nimm das Mikrofon, das du sonst auch benutzt. Der Ton wird nicht gespeichert.", Grau, 15)
+                T("Sag ${Einsprechen.ANZAHL} Mal „${e.weckwort}“, dann erkenne ich dich besser. Nimm das Mikrofon, das du sonst auch benutzt. Der Ton wird nicht gespeichert.", Grau, 15)
             }
             Einsprechen.hinweis?.let { T(it, Gelb, 15, Modifier.padding(top = 8.dp)) }
             Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {
@@ -247,6 +248,74 @@ private val GRUPPEN = listOf(
     Wahl(Sprechweise.entries.map { it to it.titel }, a) { a = it; e.sprechweise = it }
     T(a.erklaerung, Grau, 15, Modifier.padding(vertical = 10.dp))
     if (a != Sprechweise.ALLES) Karte { Schalter(ton, "Antwortton", "Ein kurzer Doppelton statt der Stimme, wenn etwas geklappt hat.") { ton = it; e.antwortton = it; if (it) Assistent.fertigton() } }
+}
+
+@Composable internal fun KalenderSeite() {
+    val ctx = LocalContext.current; val k = remember { Kalender(ctx) }
+    if (!k.erlaubt()) { Karte { T("Dafür brauche ich zuerst den Zugriff „Kalender lesen“.", Grau, 15); Knopf("Zu den Zugriffen", Modifier.padding(top = 10.dp), Rot, true) { MainActivity.seite = Seite.ZUGRIFFE } }; return }
+    val heute = java.time.LocalDate.now()
+    val alle = remember { runCatching { k.alle() }.getOrDefault(emptyList()) }
+    val anzahl = remember { runCatching { k.termine(heute, heute.plusDays(30)) }.getOrDefault(emptyList()).groupingBy { it.kalender }.eachCount() }
+    var wahl by remember { mutableStateOf(Assistent.e.kalenderWahl) }
+    T("Eingeschaltete Kalender lese ich dir vor.", Grau, 15)
+    if (alle.isEmpty()) Karte(Gelb) { T("Auf diesem Handy ist kein Kalender eingerichtet, den ich lesen kann.", Gelb, 16) }
+    else Karte { alle.forEach { e -> val n = anzahl[e.id] ?: 0
+        Schalter(wahl[e.id] ?: e.sichtbar, e.name, listOfNotNull(e.konto.ifEmpty { null }, if (n == 1) "1 Termin in 30 Tagen" else "$n Termine in 30 Tagen", if (!e.abgeglichen) "wird nicht synchronisiert" else null).joinToString(", ")) { an -> wahl = wahl + (e.id to an); Assistent.e.kalenderWahl = wahl } } }
+    Titel("Es fehlen Termine?")
+    Karte { T("Ich sehe nur, was im Kalender von Android steht. Manche Apps, zum Beispiel Proton Kalender, behalten ihre Termine für sich. Bei anderen, etwa Outlook, lässt sich das Weitergeben in der App einschalten. Google-Termine erscheinen, wenn das Konto am Handy angemeldet ist und den Kalender synchronisiert.", Grau, 15) }
+}
+
+/** Herunterladen, Fortschritt und Löschen eines Pakets. */
+@Composable private fun PaketTeil(p: Paket, weg: () -> Unit) {
+    val ctx = LocalContext.current; val s = Pakete.stand[p]
+    Pakete.fehler[p]?.let { T(it, Rot, 14, Modifier.padding(top = 6.dp)) }
+    if (!p.genugSpeicher(ctx)) T("Dein Handy hat wenig Arbeitsspeicher. Das Modell könnte zu groß sein.", Rot, 14, Modifier.padding(top = 6.dp))
+    when {
+        s != null -> if (s > 1f) T("Wird ausgepackt, das dauert ein bis zwei Minuten …", Cyan, 15, Modifier.padding(top = 10.dp)) else Balken(s, "Lade")
+        p.da(ctx) -> { var sicher by remember { mutableStateOf(false) }; Knopf(if (sicher) "Wirklich löschen?" else "Vom Handy löschen", Modifier.padding(top = 10.dp), Rot, sicher) { if (sicher) { Pakete.loesche(ctx, p); weg() }; sicher = !sicher } }
+        else -> Knopf("Herunterladen (${p.groesse / 1_000_000} MB)", Modifier.padding(top = 10.dp), Rot, true) { Pakete.starte(ctx, p) }
+    }
+}
+
+@Composable internal fun StimmeSeite() {
+    val ctx = LocalContext.current; val e = Assistent.e
+    var takt by remember { mutableIntStateOf(0) }; val da = remember(takt, Pakete.stand[Paket.STIMMEN]) { Paket.STIMMEN.da(ctx) }
+    var nr by remember { mutableIntStateOf(e.stimme) }; val gilt = if (da) nr else Stimme.THORSTEN
+    fun nimm(n: Int) { nr = n; e.stimme = n; Assistent.stimmeBereit() }
+    fun probe() = Vorleser.lies(ctx.applicationContext, "Hallo, so klinge ich. Es ist 14:35 Uhr, und morgen werden es 8 Grad.", 1f, gilt)
+    T("Alle Stimmen laufen in dieser App, ohne Internet und ohne die Sprachausgabe des Handys.", Grau, 15)
+    Titel("Eingebaut")
+    Wahl(listOf(Stimme.THORSTEN to "Thorsten"), gilt) { nimm(it); probe() }
+    Titel("Natürlichere Stimmen")
+    if (da) {
+        T("Frauen", Grau, 15); Wahl((0..4).map { it to "${it + 1}" }, gilt) { nimm(it); probe() }
+        T("Männer", Grau, 15, Modifier.padding(top = 8.dp)); Wahl((5..9).map { it to "${it - 4}" }, gilt) { nimm(it); probe() }
+    }
+    Karte {
+        T(if (da) "Zehn Stimmen sind geladen" else "Zehn weitere Stimmen", Hell, 18, fett = true)
+        T("Klingen natürlicher als Thorsten, brauchen aber etwas länger. Einmal laden, danach geht alles offline.", Grau, 15)
+        PaketTeil(Paket.STIMMEN) { Vorleser.stopp(); Stimme.vergissPaket(); takt++ }
+    }
+    if (da) Karte { var a by remember { mutableStateOf(e.stimmeAntworten) }
+        Schalter(a, "Auch für Antworten", "Aus: Antworten spricht Thorsten, weil das am schnellsten geht. Vorgelesen wird immer mit der gewählten Stimme.") { a = it; e.stimmeAntworten = it; Assistent.stimmeBereit() } }
+    Knopf(if (Vorleser.laeuft) "Stopp" else "Probe hören", Modifier.padding(top = 10.dp), if (Vorleser.laeuft) Gelb else Cyan) { if (Vorleser.laeuft) Vorleser.stopp() else probe() }
+    Vorleser.fehler?.let { T(it, Rot, 15) }
+}
+
+@Composable internal fun DiktatSeite() {
+    val ctx = LocalContext.current; val e = Assistent.e
+    var takt by remember { mutableIntStateOf(0) }; val da = remember(takt, Pakete.stand[Paket.DIKTAT]) { Paket.DIKTAT.da(ctx) }
+    T("Beide Modelle laufen in dieser App, ohne Internet.", Grau, 15)
+    Karte { T("Schnell", Hell, 18, fett = true); T("Eingebaut. Zeigt den Text schon, während du sprichst.", Grau, 15) }
+    Karte(if (da && e.diktatGenau) Cyan else Linie) {
+        var g by remember { mutableStateOf(e.diktatGenau) }
+        T("Genau", Hell, 18, fett = true)
+        T("Hört jeden fertigen Satz noch einmal und verbessert ihn. Macht vor allem bei Lärm deutlich weniger Fehler.", Grau, 15)
+        if (da) Schalter(g, "Benutzen", "Gilt fürs Diktieren in dieser App, mit der Tastatur und in anderen Apps.") { g = it; e.diktatGenau = it }
+        PaketTeil(Paket.DIKTAT) { Genau.vergiss(); takt++ }
+    }
+    Titel("Beim Diktieren sagen")
+    Karte { for ((a, b) in listOf("Punkt, Komma, Fragezeichen" to "setzt das Zeichen", "Neue Zeile, neuer Absatz" to "beginnt eine neue Zeile", "Lösche den letzten Satz" to "nimmt ihn wieder weg")) { T("„$a“", Hell, 17); T(b, Grau, 15, Modifier.padding(bottom = 8.dp)) } }
 }
 
 @Composable internal fun NachrichtenSeite() { val ctx = LocalContext.current; neuBeimZurueck(); VorleseKarte { ctx.oeffne(it) } }

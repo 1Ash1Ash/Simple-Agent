@@ -1,0 +1,122 @@
+Stell einen Thema auf fünf Minuten.	timer
+Stell einen Teamer auf fünf Minuten.	timer
+Kannst du mir ein Eierthema auf sechs Minuten machen?	timer
+Thema aus	timer_aus
+Stell mir für morgen früh um sieben einen Wecker.	wecker
+Wecke aus	wecker_aus
+Zeich mir meine Wecker.	wecker_zeigen
+Das habe ich heute vor	termine_lesen
+Neuer Termin am Montag um neun Uhr Besprechung.	termin_neu
+Gehe auf Instagram	app_oeffnen
+Macht das Licht an	lampe
+Lautern	lautstaerke
+Mach die Musik leise	lautstaerke
+Lautstärke dreißig Prozent	lautstaerke
+Spiel was von Ramstein	musik
+Boote nach München	navigation
+Packbrot auf die Liste.	liste_dazu
+Merkt ihr, mein Auto steht in der Tiefgarage.	merken
+Wir war Napoleon	hilfe
+Ger Napoleon	hilfe
+Ich brauche ein Thema von zwei Stunden	timer
+Löscht den Timer	timer_aus
+Neuer Termin morgen um elf Uhr Telefonat mit Herrn Schmidt.	termin_neu
+Ich möchte Chrom öffnen.	app_oeffnen
+Drehmer lauter	lautstaerke
+Bremer Lauter	lautstaerke
+Spielmusik von Coltplay ab	musik
+Start in Navigation nach Hause.	navigation
+Schreibt Tom eine Nachricht, dass ich krank bin.	nachricht
+Fügnudeln zur Einkaufsliste hinzu.	liste_dazu
+Was ist zwölf plus dreißig?	sofort
+Ich bin Mück	hilfe
+Mach ein Thema an für drei Minuten.	timer
+Stoppt den Timer.	timer_aus
+Wecke auf sieben Uhr fünfzehn Uhr.	wecker
+Wecke auf die Uhr fünfzehn Uhr.	wecker
+Man klingelt mein Wecker.	wecker_zeigen
+Erinnere mich morgen um acht an den Müll	termin_neu
+Macht das Licht wieder aus	lampe
+Musik laut	lautstaerke
+Ein Lieb zurück	musik
+Mach die Playlist-Party an.	musik
+Macht die Playlist-Party an.	musik
+Spiel das Album Triller	musik
+Mama Anruf	anrufen
+Schreibt Mama eine Nachricht, ich komme später	nachricht
+Schreibt Papa auf WhatsApp, bin gleich da	nachricht
+Setzt Milch auf die Einkaufsliste.	liste_dazu
+Streichmilch von der Einkaufsliste.	liste_weg
+Erzähl mir einem Witz	hilfe
+Thema einer Stunde und fünfzehn Minuten.	timer
+Habe ich morgen frei	termine_lesen
+Wechsel zu Telegramm	app_oeffnen
+Macht das Licht aus bitte.	lampe
+Stell den Ton auf zwanzig Prozent.	lautstaerke
+Kannst du Tunderstrukt von RCDC spielen?	musik
+Kannst du Tunderstruk von RCDC spielen?	musik
+Wettermorgen	wetter
+Löschmilch von der Einkaufsliste.	liste_weg
+Thema zehn Minuten.	timer
+Sag mir in zwanzig Minuten Bescheid.	timer
+Einen Timer von fünfundvierzig Sekunden bitte.	timer
+Bricht den Timer ab	timer_aus
+Deck mich morgen um halb sieben.	wecker
+Seck mich morgen um halb sieben.	wecker
+Zeich mir meine Termine.	termine_lesen
+Trag morgen um fünfzehn Uhr Zahnarzt ein.	termin_neu
+Trat morgen um fünfzehn Uhr Zahnarzt ein.	termin_neu
+Trag mir für den drei Februar Geburtstag von dieser ein.	termin_neu
+Zeich mir die Galerie	app_oeffnen
+Machen Foto	app_oeffnen
+Mach Musiker	musik
+Spiel Bohemian Rapsodi.	musik
+Spiel Bohemian Rapsedi.	musik
+Spiel meine Playlist Warcode.	musik
+Navigiere nach Haus.	navigation
+Schneid es morgen	wetter
+Schneid es mal.	wetter
+Kannst du Leser anrufen?	anrufen
+Kannst du lieber anrufen?	anrufen
+Schreibt Lisa, dass ich gleich da bin.	nachricht
+Dies meine Nachrichten vor.	nachrichten_lesen
+Was ist fünfzehn mal sieben?	sofort
+Nicht bitte ausschalten.	lampe
+Lautstärke siebzig.	lautstaerke
+Spielde Playlist Schillen auf Spotify	musik
+Spiel die Playlist schön auf Protophy.	musik
+Einkaufsliste leer.	liste_leeren
+Den Viviten haben wir heute?	sofort
+Thema für eine halbe Stunde.	timer
+Zähl dreißig Sekunden runter.	timer
+Stell den Wecker auf sechs Uhr dreißig.	wecker
+Mach mir einen Termin am Freitag um zehn Uhr beim Friseur.	termin_neu
+Schreib in Kalendar morgen achtzehn Uhr Kino.	termin_neu
+Schreib in Kalender morgen achtzehn Uhr Kino.	termin_neu
+Stell die Lautstärke auf fünfzig Prozent.	lautstaerke
+Spielmusik	musik
+Musikstopp	musik
+Spielbohemian Rapsodi von Queen.	musik
+Spiel Bohemian Rapsodi von Queen.	musik
+Macht das Lied atemlos an.	musik
+Zeich mir den Weg nach Berlin.	navigation
+Regne es heute	wetter
+Schreibt Botter und Käse auf die Einkaufsliste.	liste_dazu
+Löscht die Einkaufsliste.	liste_leeren
+Wie viel sind zwanzig Prozent von achtzig?	sofort
+Kannst du einen Timer für fünfundzwanzig Minuten stellen?	timer
+Erinnere mich in einer Stunde an die Wäsche	timer
+Weg mich bitte morgen früh um Viertel nach sechs.	wecker
+Seg mich bitte morgen früh um Viertel nach sechs.	wecker
+Bäcker morgen sechs Uhr.	wecker
+Trag am fünfzehn Januar um vierzehn Uhr TÜV ein.	termin_neu
+Start in Netflix	app_oeffnen
+Start im Netflix	app_oeffnen
+Spiel mir den Saum Westerland von den Ärzten	musik
+Ruthe zum Supermarkt.	navigation
+Rote zum Supermarkt	navigation
+Hof Max Müller an.	anrufen
+Setze eine auf meine Einkaufsliste.	liste_dazu
+Zeich mir die Einkaufsliste	liste_lesen
+Merkte, ich habe in Reihe fünf geparkt.	merken
+Was ist denn Akku	hilfe

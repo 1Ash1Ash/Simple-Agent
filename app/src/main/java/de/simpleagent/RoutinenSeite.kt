@@ -42,6 +42,13 @@ private val TAGE = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
     val e = Assistent.e; var alle by remember { mutableStateOf(e.playlists) }
     var name by remember { mutableStateOf("") }; var link by remember { mutableStateOf("") }; var fehler by remember { mutableStateOf<String?>(null) }
     fun setze(m: Map<String, String>) { alle = m; e.playlists = m }
+    val ctx = LocalContext.current; var auf by remember { mutableStateOf(false) }
+    if (!Lauscher.erlaubt(ctx)) Karte(Gelb) {
+        T("Fernbedienung für Spotify", Hell, 18, fett = true)
+        T("Damit startet Musik zuverlässig und oft, ohne dass Spotify aufgeht. Android nennt diese Erlaubnis „Zugriff auf Benachrichtigungen“. Gelesen werden sie dadurch nicht, das schaltest du getrennt ein. Ist sie ausgegraut, tippe in den App-Einstellungen oben rechts auf „Eingeschränkte Einstellungen zulassen“.", Grau, 15)
+        Knopf("Einschalten", Modifier.padding(top = 10.dp), Gelb, true) { auf = runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }.isFailure }
+        if (auf) T("Diese Einstellung gibt es auf deinem Handy nicht.", Rot, 15)
+    }
     Karte {
         T("Damit „Spiel Playlist Sommer“ genau deine startet: In der Musik-App auf Teilen, Link kopieren, hier einfügen. „Spiel meine Lieblingssongs“ geht bei Spotify ohne Link.", Grau, 15, Modifier.padding(bottom = 8.dp))
         Feld(name, "Name, z. B. Sommer") { name = it }; Spacer(Modifier.height(8.dp)); Feld(link, "Link zur Playlist") { link = it }

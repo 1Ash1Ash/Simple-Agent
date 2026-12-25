@@ -70,7 +70,7 @@ class NeustartEmpfaenger : BroadcastReceiver() {
         }
         if (i.action == Intent.ACTION_TIME_CHANGED || i.action == Intent.ACTION_TIMEZONE_CHANGED || !Assistent.e.sollHoeren) return
         c.getSystemService(NotificationManager::class.java).notify(4, Notification.Builder(c, Assistent.KANAL_DIENST).setSmallIcon(R.drawable.ic_mic)
-            .setContentTitle("Zuhören ist aus").setContentText("Antippen, dann höre ich wieder auf „${Assistent.e.weckwortDatei ?: Assistent.e.weckwort}“.").setAutoCancel(true)
+            .setContentTitle("Zuhören ist aus").setContentText("Antippen, dann höre ich wieder auf „${Assistent.e.rufname}“.").setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(c, 4, Intent(c, Einschalten::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)).build())
     }
 }

@@ -1,0 +1,202 @@
+Stell einen Timer auf fünf Minuten	timer
+Fünf Minuten Timer	timer
+Timer 10 Minuten	timer
+Timer für eine halbe Stunde	timer
+Stell mir einen Timer für anderthalb Stunden	timer
+Erinnere mich in zehn Minuten an die Pizza	timer	pizza
+Sag mir in 20 Minuten Bescheid	timer
+Weck mich in einer halben Stunde	wecker
+Kannst du mir einen Eiertimer auf 6 Minuten machen	timer
+Mach einen Timer an für 3 Minuten	timer
+Einen Timer von 45 Sekunden bitte	timer
+Zähl 30 Sekunden runter	timer
+Timer aus	timer_aus
+Stopp den Timer	timer_aus
+Brich den Timer ab	timer_aus
+Wie lange läuft der Timer noch	timer_zeigen
+Zeig mir meine Timer	timer_zeigen
+Weck mich um sieben	wecker
+Weck mich morgen um halb sieben	wecker
+Stell den Wecker auf 6 Uhr 30	wecker
+Stell mir für morgen früh um 7 einen Wecker	wecker
+Wecker auf 7:15 Uhr	wecker
+Mach mir einen Wecker für acht Uhr	wecker
+Ich muss morgen um sechs aufstehen	wecker
+Wecker aus	wecker_aus
+Mach den Wecker aus	wecker_aus
+Schalte alle Wecker aus	wecker_aus
+Welche Wecker sind gestellt	wecker_zeigen
+Zeig mir meine Wecker	wecker_zeigen
+Wann klingelt mein Wecker	wecker_zeigen
+Was steht heute im Kalender	termine_lesen
+Was steht heute an	termine_lesen
+Was habe ich heute vor	termine_lesen
+Was habe ich morgen für Termine	termine_lesen
+Habe ich heute noch Termine	termine_lesen
+Was steht am Freitag an	termine_lesen
+Termine heute	termine_lesen
+Termine morgen	termine_lesen
+Zeig mir meine Termine	termine_lesen
+Lies mir meine Termine vor	termine_lesen
+Wann ist mein nächster Termin	termine_lesen
+Was steht diese Woche an	termine_lesen
+Was ist am Wochenende los	termine_lesen
+Steht heute was im Kalender	termine_lesen
+Was sagt mein Kalender	termine_lesen
+Welche Termine habe ich nächste Woche	termine_lesen
+Trag morgen um 15 Uhr Zahnarzt ein	termin_neu	zahnarzt
+Mach mir einen Termin am Freitag um 10 Uhr beim Friseur	termin_neu	friseur
+Neuer Termin am Montag um 9 Uhr Besprechung	termin_neu	besprechung
+Erinnere mich morgen um 8 an den Müll	termin_neu	müll
+Trag mir für den 3. Februar Geburtstag von Lisa ein	termin_neu	geburtstag von lisa
+Schreib in den Kalender morgen 18 Uhr Kino	termin_neu	kino
+Öffne Spotify	app_oeffnen	spotify
+Öffne WhatsApp	app_oeffnen	whatsapp
+Mach YouTube auf	app_oeffnen	youtube
+Starte die Kamera	app_oeffnen	kamera
+Geh auf Instagram	app_oeffnen	instagram
+Öffne die Einstellungen	app_oeffnen	einstellungen
+Zeig mir die Galerie	app_oeffnen	galerie
+Öffne mal bitte den Rechner	app_oeffnen	rechner
+Kannst du mir Google Maps öffnen	app_oeffnen	google maps
+Ruf die App TikTok auf	app_oeffnen	tiktok
+Mach ein Foto	app_oeffnen	kamera
+Licht an	lampe		an
+Mach das Licht an	lampe		an
+Mach das Licht wieder aus	lampe		aus
+Taschenlampe an	lampe		an
+Schalte bitte die Taschenlampe ein	lampe		an
+Mach mal die Lampe aus	lampe		aus
+Taschenlampe anmachen	lampe		an
+Lampe ausschalten	lampe		aus
+Licht ausmachen	lampe		aus
+Lauter	lautstaerke		lauter
+Mach lauter	lautstaerke		lauter
+Mach mal ein bisschen leiser	lautstaerke		leiser
+Etwas leiser bitte	lautstaerke		leiser
+Mach die Musik leiser	lautstaerke		leiser
+Musik lauter	lautstaerke		lauter
+Dreh die Lautstärke runter	lautstaerke		leiser
+Stell die Lautstärke auf 50 Prozent	lautstaerke		50
+Lautstärke 30 Prozent	lautstaerke		30
+Lautstärke auf Maximum	lautstaerke		100
+Volle Lautstärke	lautstaerke		100
+Mach den Ton aus	lautstaerke		stumm
+Handy stumm schalten	lautstaerke		stumm
+Musik an	musik		start
+Mach Musik an	musik		start
+Spiel Musik	musik		start
+Spiel irgendwas	musik		start
+Musik aus	musik		pause
+Mach die Musik aus	musik		pause
+Musik stopp	musik		pause
+Pause	musik		pause
+Pausiere das Lied	musik		pause
+Stopp die Musik	musik		pause
+Halt die Musik an	musik		pause
+Musik weiter	musik		fortsetzen
+Weiter	musik		fortsetzen
+Spiel weiter	musik		fortsetzen
+Nächstes Lied	musik		weiter
+Nächster Song	musik		weiter
+Nächster Titel bitte	musik		weiter
+Überspring das Lied	musik		weiter
+Überspringen	musik		weiter
+Skip	musik		weiter
+Das Lied ist blöd, mach ein anderes	musik		weiter
+Spiel ein anderes Lied	musik		weiter
+Letztes Lied nochmal	musik		zurück
+Voriges Lied	musik		zurück
+Ein Lied zurück	musik		zurück
+Spiel Bohemian Rhapsody	musik	bohemian rhapsody	start
+Spiel Bohemian Rhapsody von Queen	musik	bohemian rhapsody von queen	start
+Spiel was von Rammstein	musik	rammstein	start
+Mach Rammstein an	musik	rammstein	start
+Spiel meine Lieblingssongs	musik	meine lieblingssongs	start
+Mach meine Lieblingslieder an	musik	meine lieblingslieder	start
+Starte die Playlist Sommer	musik	playlist sommer	start
+Mach die Playlist Party an	musik	playlist party	start
+Spiel meine Playlist Workout	musik	meine playlist workout	start
+Mach das Lied Atemlos an	musik	atemlos	start
+Ich will Musik von Queen hören	musik	queen	start
+Spiel das Album Thriller	musik	thriller	start
+Navigiere nach Hause	navigation	hause
+Bring mich nach Hause	navigation	hause
+Fahr mich nach Köln	navigation	köln
+Navigiere zum Hauptbahnhof	navigation	hauptbahnhof
+Wie komme ich zum Flughafen	navigation	flughafen
+Zeig mir den Weg nach Berlin	navigation	berlin
+Route nach München	navigation	münchen
+Navigation zur nächsten Tankstelle	navigation	nächsten tankstelle
+Starte die Navigation nach Hamburg	navigation	hamburg
+Wo ist die nächste Apotheke	navigation	nächste apotheke
+Wie wird das Wetter	wetter
+Wie wird das Wetter morgen	wetter
+Wie ist das Wetter in Hamburg	wetter	hamburg
+Regnet es heute	wetter
+Brauche ich heute einen Regenschirm	wetter
+Wie warm wird es heute	wetter
+Wie viel Grad sind es draußen	wetter
+Wird es morgen schön	wetter
+Wetter	wetter
+Wetter am Wochenende	wetter
+Schneit es morgen	wetter
+Ruf Mama an	anrufen	mama
+Ruf mal bitte Papa an	anrufen	papa
+Mama anrufen	anrufen	mama
+Kannst du Lisa anrufen	anrufen	lisa
+Telefonier mit Oma	anrufen	oma
+Ruf den Arzt an	anrufen	arzt
+Schreib Mama eine Nachricht ich komme später	nachricht	ich komme später	mama
+Schreib Lisa dass ich gleich da bin	nachricht	ich bin gleich da	lisa
+Schick Tom eine WhatsApp ich bin unterwegs	nachricht	ich bin unterwegs	tom|whatsapp
+Sag Mama per WhatsApp dass ich später komme	nachricht	ich komme später	mama|whatsapp
+Schreib Papa auf WhatsApp bin gleich da	nachricht	bin gleich da	papa|whatsapp
+Lies meine Nachrichten vor	nachrichten_lesen
+Habe ich neue Nachrichten	nachrichten_lesen
+Was gibt es Neues auf WhatsApp	nachrichten_lesen
+Setz Milch auf die Einkaufsliste	liste_dazu	milch	einkaufsliste
+Milch auf die Einkaufsliste	liste_dazu	milch	einkaufsliste
+Schreib Butter und Käse auf die Einkaufsliste	liste_dazu	butter und käse	einkaufsliste
+Pack Brot auf die Liste	liste_dazu	brot	einkaufsliste
+Wir brauchen Klopapier	liste_dazu	klopapier	einkaufsliste
+Was steht auf der Einkaufsliste	liste_lesen		einkaufsliste
+Lies die Einkaufsliste vor	liste_lesen		einkaufsliste
+Was muss ich einkaufen	liste_lesen		einkaufsliste
+Streich Milch von der Einkaufsliste	liste_weg	milch	einkaufsliste
+Nimm Brot von der Liste	liste_weg	brot	einkaufsliste
+Lösch die Einkaufsliste	liste_leeren		einkaufsliste
+Merk dir mein Auto steht in der Tiefgarage	merken	mein auto steht in der tiefgarage
+Merk dir dass der Schlüssel unter der Matte liegt	merken	der schlüssel liegt unter der matte
+Wo steht mein Auto	gemerkt
+Wie spät ist es	sofort
+Wie viel Uhr haben wir	sofort
+Uhrzeit	sofort
+Welcher Tag ist heute	sofort
+Welches Datum haben wir heute	sofort
+Wie voll ist mein Akku	sofort
+Wie viel Akku habe ich noch	sofort
+Was ist 15 mal 7	sofort
+Wie viel sind 20 Prozent von 80	sofort
+Was kannst du alles	sofort
+Hallo	sofort
+Danke	sofort
+Wie viele Tage sind es noch bis Ostern	sofort
+Wer war Napoleon	hilfe
+Erzähl mir einen Witz	hilfe
+Wie alt ist Angela Merkel	hilfe
+Was ist die Hauptstadt von Frankreich	hilfe
+Warum ist der Himmel blau	hilfe
+Wie macht man Pfannkuchen	hilfe
+Was bedeutet Photosynthese	hilfe
+Kannst du mir ein Gedicht schreiben	hilfe
+Wie hoch ist die Zugspitze	hilfe
+Was heißt Hund auf Englisch	hilfe
+Mir ist langweilig	hilfe
+Wie lange kocht man Eier	hilfe
+Wann wurde die Mauer gebaut	hilfe
+Was soll ich heute kochen	hilfe
+Wer hat das Lied Atemlos geschrieben	hilfe
+Wie funktioniert ein Timer	hilfe
+Ich habe das Licht gesehen	hilfe
+Die Musik war gestern schön	hilfe

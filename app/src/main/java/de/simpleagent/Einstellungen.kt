@@ -49,13 +49,17 @@ class Einstellungen(ctx: Context) {
 
     var weckwort: String
         get() = p.getString("weckwort", null) ?: "Computer"
-        set(v) = p.edit { putString("weckwort", v.trim().ifEmpty { "Computer" }) }
+        set(v) { val alt = rufe; p.edit { putString("weckwort", v.trim().ifEmpty { "Computer" }); putString("alte_rufe", alt.take(10).joinToString("\n")) } }
+    /** Das jetzige Weckwort zuerst, dahinter frühere. */
+    val rufe: List<String> get() = (listOf(rufname, weckwort) + p.getString("alte_rufe", null).orEmpty().split("\n") + "Computer").filter { it.isNotBlank() }.distinct()
 
     /** Name der eigenen Weckwort-Datei, oder null. */
     var weckwortDatei: String?
         get() = p.getString("weckwort_datei", null)
         set(v) = p.edit { putString("weckwort_datei", v); remove("weckwort_ab"); remove("weckwort_breite") }
     /** Schwelle und Mittelungsbreite aus der Beschreibung des Modells, -1: üblicher Wert. */
+    /** So heißt das Weckwort in allen Texten. Aus „hey_jarvis_v0.1.onnx“ wird „Hey Jarvis“. */
+    val rufname get() = weckwortDatei?.let(::rufname) ?: weckwort
     val weckwortAb get() = p.getString("weckwort_ab", null)?.toFloatOrNull() ?: -1f
     val weckwortBreite get() = p.getString("weckwort_breite", null)?.toIntOrNull() ?: -1
     fun setzeDatei(name: String, ab: Float, breite: Int) = p.edit { putString("weckwort_datei", name); putString("weckwort_ab", "$ab"); putString("weckwort_breite", "$breite") }
@@ -128,6 +132,10 @@ class Einstellungen(ctx: Context) {
     var vorleseApps: Set<String>
         get() = p.getString("vorlese_apps", null).orEmpty().split(" ").filter { it.isNotEmpty() }.toSet()
         set(v) = p.edit { putString("vorlese_apps", v.joinToString(" ")) }
+    /** Kalender, die der Nutzer selbst ein- oder ausgeschaltet hat. Die Nummern gelten nur auf diesem Handy. */
+    var kalenderWahl: Map<Long, Boolean>
+        get() = p.getString("kalender_wahl", null).orEmpty().split(" ").mapNotNull { t -> t.drop(1).toLongOrNull()?.let { it to (t[0] == '+') } }.toMap()
+        set(v) = p.edit { putString("kalender_wahl", v.entries.joinToString(" ") { (k, an) -> (if (an) "+" else "-") + k }) }
     var sofortVorlesen: Boolean
         get() = p.getBoolean("sofort_vorlesen", false)
         set(v) = p.edit { putBoolean("sofort_vorlesen", v) }
@@ -144,6 +152,17 @@ class Einstellungen(ctx: Context) {
         get() = p.getBoolean("einblenden", true)
         set(v) = p.edit { putBoolean("einblenden", v) }
 
+    /** Nummer der Stimme fürs Vorlesen, -1 ist Thorsten. */
+    var stimme: Int
+        get() = p.getString("stimme", null)?.toIntOrNull()?.takeIf { it in -1..9 } ?: Stimme.THORSTEN
+        set(v) = p.edit { putString("stimme", "$v") }
+    /** Diese Stimme auch für Antworten. Dauert etwas länger als Thorsten. */
+    var stimmeAntworten: Boolean
+        get() = p.getBoolean("stimme_antworten", false)
+        set(v) = p.edit { putBoolean("stimme_antworten", v) }
+    var diktatGenau: Boolean
+        get() = p.getBoolean("diktat_genau", true)
+        set(v) = p.edit { putBoolean("diktat_genau", v) }
     var handyModell: Modellwahl
         get() = Modellwahl.entries.find { it.name == p.getString("handymodell", null) } ?: Modellwahl.GENAU
         set(v) = p.edit { putString("handymodell", v.name) }
@@ -188,5 +207,6 @@ class Einstellungen(ctx: Context) {
         }.generateKey()
     }
 
-    private companion object { const val ART = "AES/GCM/NoPadding"; val WAHRHEIT = setOf("updates_suchen", "hintereinander", "einblenden", "antwortton", "beta", "sofort_vorlesen", "hoert_dunkel", "musik_leiser") }
+    companion object { fun rufname(datei: String) = datei.substringBeforeLast('.').replace(Regex("[_ -]?v?\\d+(?:[._]\\d+)*$"), "").split('_', '-', ' ').filter { it.isNotEmpty() }.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }.ifEmpty { datei }
+        private const val ART = "AES/GCM/NoPadding"; private val WAHRHEIT = setOf("updates_suchen", "hintereinander", "einblenden", "antwortton", "beta", "sofort_vorlesen", "hoert_dunkel", "musik_leiser", "stimme_antworten", "diktat_genau") }
 }

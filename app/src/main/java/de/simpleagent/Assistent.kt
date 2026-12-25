@@ -160,7 +160,9 @@ object Assistent : Umgebung {
      * Die Frage steht sofort im Verlauf und wartet dort, bis sie dran ist. [ohneRuf]: ohne Weckwort direkt nach einer anderen gesagt.
      * [nurSicher]: Vielleicht war ich gar nicht gemeint. Dann bleibt der Helfer aus, und nur ein Befehl kommt in den Verlauf.
      */
-    fun frage(satz: String, laut: Boolean, ohneRuf: Boolean = false, nurSicher: Boolean = false) {
+    fun frage(gesagt: String, laut: Boolean, ohneRuf: Boolean = false, nurSicher: Boolean = false) {
+        // Das Weckwort gehört nicht zum Befehl und soll weder im Verlauf noch in den Vorschlägen stehen.
+        val satz = if (laut) Weckwort.ohne(gesagt, setOf(e.rufname, e.weckwort)).ifBlank { gesagt } else gesagt
         laufend.incrementAndGet()
         val nr = zaehler.incrementAndGet()
         // Nur was nach der Gegenfrage kommt, kann sie beantworten. Schon wartende Fragen nicht.

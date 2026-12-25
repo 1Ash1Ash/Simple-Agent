@@ -132,7 +132,8 @@ class HandyHelfer(private val ctx: Context) : Helfer {
         val sauber = satz.replace("<|", "< |")
         try {
             val befehl = Befehl.ausJson(HandyModell.antworte(ctx, wahl, befehle, zug("user", sauber.lowercase()) + "<|im_start|>assistant\n$STILL", lies("befehl.gbnf"), 120))
-            if (befehl != null && befehl.aktion in Befehl.AKTIONEN) return Hilfe("", listOf(befehl))
+            // Kleine Modelle plappern manchmal ein Beispiel nach. Ausgeführt wird nur, was im Satz auch vorkommt.
+            if (befehl != null && befehl.aktion in Befehl.AKTIONEN && befehl.belegt(satz)) return Hilfe("", listOf(befehl))
             return Hilfe(HandyModell.antworte(ctx, wahl, reden, zug("user", sauber) + "<|im_start|>assistant\n$STILL", "", 160, stueck), emptyList())
         } catch (f: IllegalStateException) { throw Hinweis(f.message ?: "Das Handy-Modell ist gescheitert.") }
     }

@@ -22,6 +22,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.content.Context
+import de.simpleagent.kern.Diktattext
 
 private fun Context.darfHoeren() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 private val haupt = Handler(Looper.getMainLooper())
@@ -82,8 +83,9 @@ class DiktatTastatur : InputMethodService() {
 
     private fun schreibe(t: String) {
         val c = currentInputConnection ?: return
-        val vor = c.getTextBeforeCursor(1, 0)
-        c.commitText((if (vor.isNullOrEmpty() || vor.last().isWhitespace()) "" else " ") + t, 1); anzeige.text = "…"
+        anzeige.text = "…"
+        if (t == Diktattext.LOESCHEN) { c.deleteSurroundingText(Diktattext.letzterSatz(c.getTextBeforeCursor(1000, 0)?.toString().orEmpty()), 0); return }
+        c.commitText(Diktattext.abstand(c.getTextBeforeCursor(1, 0), t) + t, 1)
     }
 
     override fun onFinishInputView(ende: Boolean) { d?.stopp(); super.onFinishInputView(ende) }
@@ -104,7 +106,7 @@ class ErkennungsDienst : RecognitionService() {
         cb.readyForSpeech(Bundle())
         d = Diktat(this, false,
             { t -> haupt.post { runCatching { beginn(); if (teile) cb.partialResults(paket(t)) } } },
-            { t -> haupt.post { gut = true; runCatching { beginn(); cb.endOfSpeech(); cb.results(paket(t)) } } },
+            { t -> if (t != Diktattext.LOESCHEN) haupt.post { gut = true; runCatching { beginn(); cb.endOfSpeech(); cb.results(paket(t)) } } },
             { f -> haupt.post { d = null; if (!gut) runCatching { cb.error(if (f == null) SpeechRecognizer.ERROR_NO_MATCH else SpeechRecognizer.ERROR_AUDIO) } } })
     }
     override fun onStopListening(cb: Callback) { d?.stopp() }
@@ -124,7 +126,7 @@ class DiktatFenster : Activity() {
         }
         setContentView(t)
         var gut = false
-        d = Diktat(this, false, { x -> runOnUiThread { t.text = x } }, { x -> runOnUiThread {
+        d = Diktat(this, false, { x -> runOnUiThread { t.text = x } }, { x -> if (x != Diktattext.LOESCHEN) runOnUiThread {
             gut = true; setResult(RESULT_OK, Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf(x))); finish()
         } }, { runOnUiThread { if (!gut) { setResult(RecognizerIntent.RESULT_NO_MATCH); finish() } } })
     }

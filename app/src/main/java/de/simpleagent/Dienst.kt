@@ -49,7 +49,7 @@ class Dienst : Service() {
     private var wach: PowerManager.WakeLock? = null
 
     private fun hinweis(problem: String? = null): Notification = Notification.Builder(this, Assistent.KANAL_DIENST).setSmallIcon(R.drawable.ic_mic).setContentTitle("Simple-Agent hört zu")
-            .setContentText(problem ?: if (einmal) "Nur für diesen einen Befehl" else "Weckwort: ${Assistent.e.weckwortDatei ?: Assistent.e.weckwort}").setOngoing(true)
+            .setContentText(problem ?: if (einmal) "Nur für diesen einen Befehl" else "Weckwort: ${Assistent.e.rufname}").setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .addAction(Notification.Action.Builder(null, "Ausschalten",
                 PendingIntent.getService(this, 1, Intent(this, Dienst::class.java).setAction(STOPP), PendingIntent.FLAG_IMMUTABLE)).build()).build()
@@ -57,6 +57,14 @@ class Dienst : Service() {
     override fun onDestroy() { an = false; laeuft = false; wach?.release(); Assistent.beantworte(false); Assistent.redest = false; Assistent.ohr = false; Assistent.mitschrift = ""; Assistent.zeige(); super.onDestroy() }
 
     private fun hoere() {
+        while (true) {
+            neuesWort = false; lausche()
+            if (!neuesWort || !an) return
+            wach?.acquire(); getSystemService(android.app.NotificationManager::class.java).notify(1, hinweis())
+        }
+    }
+
+    private fun lausche() {
         var modell: WeckwortModell? = null; var mik: Mikrofon? = null; val zu = mutableListOf<() -> Unit>()
         // Im Hintergrund zählt das: Mit normalem Vorrang käme die Erkennung auf langsamen Kernen nicht hinterher.
         runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
@@ -71,7 +79,7 @@ class Dienst : Service() {
                 android.util.Log.e("SimpleAgent", "Wort-Modell", f); null
             }
             modell = m
-            // Für „Computer“ hilft das eingebaute Modell der Spracherkennung. Jedes andere Wort erkennt sie allein.
+            // Für das voreingestellte Wort hilft das eingebaute Modell der Spracherkennung. Jedes andere Wort erkennt sie allein.
             val eingebaut = datei == null && Assistent.e.weckwort.lowercase().removePrefix("hey ").trim() == "computer"
             val vorlauf = ArrayDeque<FloatArray>() // Die Pause-Erkennung merkt Sprache erst kurz nach dem Anfang.
             var aktiv = false; var ruhe = 0; var gerufenBis = 0L; var fehler = 0; var taub = false
@@ -122,6 +130,7 @@ class Dienst : Service() {
             }
 
             while (an) {
+                if (neuesWort && !Assistent.beschaeftigt && !Assistent.wartetAufJa) { ruhig(); ohrZu(); break }
                 if (Mikro.verliehen) { mik?.close(); mik = null; if (!taub) { taub = true; ruhig() }; Thread.sleep(150); continue }
                 if (takt % 10 == 0 && schlaeft()) {
                     // Mikrofon wirklich zu, und das Handy darf schlafen.
@@ -222,6 +231,8 @@ class Dienst : Service() {
         const val NAECHSTE = 5000L
         const val NEIN_AB = 0.7f
         @Volatile var laeuft = false; private set
+        /** Das Weckwort hat sich geändert. Das Zuhören fängt damit von selbst neu an. */
+        @Volatile var neuesWort = false
         fun datei(c: android.content.Context) = File(c.filesDir, "weckwort.onnx")
     }
 }

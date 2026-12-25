@@ -45,13 +45,16 @@ internal enum class Seite(val titel: String, val symbol: String, val gruppe: Str
     TEXT("Vorlesen und Diktieren", "text"),
     EINSTELLUNGEN("Einstellungen", "zahnrad"),
 
-    WECKWORT("Weckwort", "mikrofon", "Zuhören"),
-    MIKROFON("Mikrofon", "lautstaerke", "Zuhören"),
+    WECKWORT("Weckwort", "blitz", "Zuhören"),
+    MIKROFON("Mikrofon", "mikrofon", "Zuhören"),
     HINTERGRUND("Im Hintergrund", "handy", "Zuhören"),
     RUFEN("Schnell rufen", "tippen", "Zuhören"),
     KI("KI", "chip", "Verstehen und antworten"),
     ANTWORTEN("Antworten", "nachricht_senden", "Verstehen und antworten"),
+    STIMME("Stimme", "lautstaerke", "Verstehen und antworten"),
+    DIKTAT("Diktieren", "text", "Verstehen und antworten"),
     NACHRICHTEN("Nachrichten vorlesen", "nachrichten_lesen", "Verstehen und antworten"),
+    KALENDER("Kalender", "kalender_lesen", "Apps"),
     STANDARD("Standard-Apps", "apps", "Apps"),
     WETTER("Wetter", "wetter", "Apps"),
     ANDERE("Stimme und Diktat für andere Apps", "teilen", "Apps"),
@@ -101,7 +104,10 @@ internal enum class Seite(val titel: String, val symbol: String, val gruppe: Str
     Seite.RUFEN -> RufenSeite()
     Seite.KI -> KiSeite()
     Seite.ANTWORTEN -> AntwortenSeite()
+    Seite.STIMME -> StimmeSeite()
+    Seite.DIKTAT -> DiktatSeite()
     Seite.NACHRICHTEN -> NachrichtenSeite()
+    Seite.KALENDER -> KalenderSeite()
     Seite.STANDARD -> StandardSeite()
     Seite.WETTER -> WetterSeite()
     Seite.ANDERE -> AndereSeite()
@@ -151,13 +157,16 @@ internal fun stand(s: Seite): String {
         Seite.BEFEHLE -> anzahl(e.saetze.size, "Befehl", "Befehle")
         Seite.ROUTINEN -> anzahl(e.routinen.size, "Routine", "Routinen")
         Seite.PLAYLISTS -> anzahl(e.playlists.size, "Playlist", "Playlists")
-        Seite.WECKWORT -> "„${e.weckwortDatei ?: e.weckwort}“"
+        Seite.WECKWORT -> "„${e.rufname}“"
         Seite.MIKROFON -> e.mikrofon.titel
         Seite.HINTERGRUND -> if (fehltHintergrund()) "Hier fehlt noch etwas" else "Eingerichtet"
         Seite.RUFEN -> "Wischgeste, Kachel, App-Symbol"
         Seite.KI -> when (e.helfer) { HelferArt.KEINER -> "Kein Helfer"; HelferArt.HANDY -> "Handy: ${e.handyModell.titel}"; HelferArt.CLOUD -> "Cloud: ${e.cloudModell.titel}" }
         Seite.ANTWORTEN -> "Spricht: ${e.sprechweise.titel}"
+        Seite.STIMME -> Stimme.name(if (Paket.STIMMEN.da(Assistent.ctx)) e.stimme else Stimme.THORSTEN)
+        Seite.DIKTAT -> if (e.diktatGenau && Paket.DIKTAT.da(Assistent.ctx)) "Genau" else "Schnell"
         Seite.NACHRICHTEN -> if (!Lauscher.erlaubt(Assistent.ctx)) "Aus" else anzahl(e.vorleseApps.size, "App", "Apps")
+        Seite.KALENDER -> "Welche ich vorlese"
         Seite.STANDARD -> "Musik, Karten, Uhr, Browser"
         Seite.WETTER -> e.wetterort.ifEmpty { "Kein Ort eingetragen" }
         Seite.UPDATE -> Laden.neu?.let { "Neu: ${it.name.removePrefix("Simple-Agent ")}" } ?: "Version ${BuildConfig.VERSION_NAME}"
@@ -193,7 +202,7 @@ internal fun fehltHintergrund(): Boolean { val c = Assistent.ctx
         Row(Modifier.heightIn(min = 48.dp).toggleable(an, role = Role.Switch) { if (it) los(null) else { Assistent.e.sollHoeren = false; ctx.stopService(Intent(ctx, Dienst::class.java)) } },
             Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { T("Zuhören", if (an) Cyan else Grau, 16, fett = true); Hebel(an) }
     }
-    Anzeige(z, an, Assistent.mitschrift.ifEmpty { if (an) "Sag „${Assistent.e.weckwortDatei ?: Assistent.e.weckwort}“ oder tippe hier" else "Tippe hier zum Einschalten" }) { los(Dienst.RUF) }
+    Anzeige(z, an, Assistent.mitschrift.ifEmpty { if (an) "Sag „${Assistent.e.rufname}“ oder tippe hier" else "Tippe hier zum Einschalten" }) { los(Dienst.RUF) }
 
     Assistent.offeneFrage?.let { Box(Modifier.padding(horizontal = 16.dp)) { Rueckfrage(it) } }
 
@@ -230,8 +239,8 @@ internal fun fehltHintergrund(): Boolean { val c = Assistent.ctx
 
 /** Was oft gesagt wird, steht zum Antippen bereit. Anfangs ein paar Vorschläge. */
 private fun haeufig(): List<String> {
-    val gut = Assistent.verlauf.filter { it.stand == Eintrag.Stand.FERTIG && it.ich != "System" && it.ich.length <= 32 && it.weg.isNotEmpty() && !it.weg.startsWith("Nicht erkannt") && !it.weg.startsWith("Nachfrage") }
-    val oft = gut.groupBy { it.ich.lowercase().trim('.', '?', '!', ' ') }.values.filter { it.size >= 2 }.sortedByDescending { it.size }.map { it[0].ich }
+    val gut = Assistent.verlauf.filter { it.stand == Eintrag.Stand.FERTIG && it.ich != "System" && it.weg.isNotEmpty() && !it.weg.startsWith("Nicht erkannt") && !it.weg.startsWith("Nachfrage") }
+    val oft = de.simpleagent.kern.Weckwort.vorschlaege(gut.map { it.ich }, Assistent.e.rufe)
     return (oft + listOf("Wie spät ist es?", "Timer 10 Minuten", "Musik an", "Termine heute", "Was kannst du?")).distinctBy { it.lowercase() }.take(6)
 }
 

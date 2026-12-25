@@ -11,11 +11,19 @@ import kotlin.math.round
 /** Harmlose Auskünfte ohne KI, Internet und Freigabe: Uhrzeit, Datum, Akku, Rechnen. Sie verändern nichts. */
 object Sofort {
     const val KANN = "Ich stelle Timer und Wecker, trage Termine ein und lese sie vor, öffne Apps, starte Musik und Navigation, " +
-        "schalte die Taschenlampe und die Lautstärke. Uhrzeit, Datum, Akku, Wetter und Rechnen gehen auch."
+        "schalte die Taschenlampe und die Lautstärke, rufe an, verschicke Nachrichten und führe Listen. Uhrzeit, Datum, Akku, Wetter und Rechnen gehen auch."
+
+    /** Fragt nur, was möglich ist. Darauf folgt immer eine Auskunft und nie eine Aktion. */
+    private val FAEHIG = Regex("^(?:und |sag |sag mir |erzähl |erzähl mir |zeig mir |erkläre? mir )*(?:" + listOf(
+        "was (?:du )?(?:kannst|könntest|kann)(?: du| ihr| die app| der assistent| simple agent| dieser assistent)?(?: (?:denn|eigentlich|alles|so|noch|sonst|für|mich|mir|hier|überhaupt|du|auf|dem|handy|jetzt))*(?: (?:machen|tun|helfen|ausführen|erledigen|übernehmen))?",
+        "was (?:kann|könnte) ich(?: (?:dich|dir|mit|alles|denn|so|hier|noch))*(?: (?:fragen|sagen|machen|tun|anstellen))",
+        "(?:wobei|wie|womit|bei was) kannst du(?: (?:mir|uns|denn|alles|so))*(?: (?:helfen|behilflich sein|nützen))",
+        "(?:welche|was für|was sind deine|was sind die|deine)(?: \\p{L}+)? ?(?:befehle|funktionen|fähigkeiten|kommandos|aufgaben)(?: (?:kennst|kannst|verstehst|hast|gibt|beherrschst|du|es|alles|denn|so|ausführen|machen))*",
+        "was du (?:alles |so |denn |noch )*kannst", "hilfe").joinToString("|") + ")$")
 
     /** [akku] in Prozent, oder null wenn unbekannt. */
     fun antwort(satz: String, jetzt: LocalDateTime, akku: () -> Int?): String? {
-        val t = Regeln.glatt(satz); val heute = jetzt.toLocalDate()
+        val t = Regeln.glatt(satz).replace(Regex("^(?:mir sagen|weißt du|sagst du mir) (?=w)"), ""); val heute = jetzt.toLocalDate()
         fun m(muster: String) = Regex("^(?:$muster)$").find(t)?.groupValues
         m("(?:sag mir )?(?:wie spät (?:ist es|es (?:jetzt |gerade )?ist|haben wir(?: es)?)|wie ?viel uhr (?:ist es|es ist|haben wir)|(?:die )?uhrzeit|wie ist die uhrzeit)(?: jetzt| gerade)?")
             ?.let { return "Es ist ${Zeit.sag(jetzt.toLocalTime())}." }
@@ -30,7 +38,8 @@ object Sofort {
         m("(?:welcher (?:wochen)?tag ist|was für ein tag ist) (.+)")?.let { g -> fest(g[1], heute)?.let { return "Das ist ${lang(it)}." } }
         m("(?:wie (?:voll|leer) ist|wie steht es um) (?:der|mein|den|meinen) akku(?: noch)?|(?:mein |der )?akku(?:stand)?|wie ?viel (?:akku|prozent akku|batterie)(?: hab ich| habe ich| ist| hat das handy)?(?: noch)?(?: übrig| da)?")
             ?.let { return akku()?.let { "Der Akku hat noch $it Prozent." } ?: "Den Akkustand kann ich gerade nicht lesen." }
-        m("was kannst du(?: alles| so alles)?|was kann ich (?:dich |alles )?(?:fragen|sagen)|hilfe")?.let { return KANN }
+        // Nicht über glatt(): das streicht „kannst du“ als Höflichkeit.
+        if (FAEHIG.matches(Zeit.saeubern(satz).replace(Regex("\\b(?:bitte|mal|doch|eigentlich) ?"), "").trim())) return KANN
         m("(?:welches|was für ein) jahr (?:haben wir|ist(?: es)?)(?: gerade| jetzt)?")?.let { return "Wir haben ${heute.year}." }
         m("(?:welcher|welchen|was für ein(?:en)?) monat (?:haben wir|ist(?: es)?)(?: gerade| jetzt)?")?.let { return "Es ist ${heute.month.getDisplayName(TextStyle.FULL, Locale.GERMAN)}." }
         m("wer bist du|wie heißt du|was bist du|wie ist dein name")?.let { return "Ich bin Simple-Agent, dein Assistent auf diesem Handy." }

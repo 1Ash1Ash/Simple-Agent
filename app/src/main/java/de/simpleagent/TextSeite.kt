@@ -18,6 +18,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.input.*
+import de.simpleagent.kern.Diktattext
 
 /** Der Text der Seite. Kommt auch aus "Teilen" und dem Textmenü anderer Apps. */
 internal object Blatt {
@@ -25,7 +28,7 @@ internal object Blatt {
     /** Markierter Text aus einer anderen App: nur vorlesen, das Blatt bleibt, wie es ist. */
     var sofort by mutableStateOf<String?>(null)
     /** Hängt Diktiertes an, mit Leerzeichen oder neuer Zeile dazwischen. */
-    fun haenge(neu: String) { text = if (text.isBlank() || text.last().isWhitespace()) text + neu else "$text $neu" }
+    fun haenge(neu: String) { text = if (neu == Diktattext.LOESCHEN) text.dropLast(Diktattext.letzterSatz(text)) else text + Diktattext.abstand(text, neu) + neu }
 }
 
 @Composable internal fun TextSeite() {
@@ -57,12 +60,21 @@ internal object Blatt {
     }
     when {
         hoert -> T("// ${teil.ifEmpty { "Ich schreibe mit …" }}", Gelb, 15, Modifier.padding(vertical = 6.dp), mono = true)
-        Vorleser.laeuft -> T("// ${Vorleser.satz.ifEmpty { "Einen Moment …" }}", Cyan, 15, Modifier.padding(vertical = 6.dp), mono = true, zeilen = 3)
+        Vorleser.laeuft -> Column(Modifier.padding(bottom = 8.dp)) {
+            T(if (Vorleser.nummer == 0) "// Einen Moment …" else "// Satz ${Vorleser.nummer} von ${Vorleser.anzahl}", Cyan, 15, Modifier.padding(vertical = 6.dp), mono = true)
+            Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                Knopf("Zurück", Modifier.weight(1f).fillMaxHeight(), eng = true) { Vorleser.springe(-1) }
+                Knopf(if (Vorleser.pause) "Weiter" else "Pause", Modifier.weight(1f).fillMaxHeight(), Gelb, eng = true) { Vorleser.halte(!Vorleser.pause) }
+                Knopf("Vor", Modifier.weight(1f).fillMaxHeight(), eng = true) { Vorleser.springe(1) }
+            }
+        }
     }
     (info ?: Vorleser.fehler)?.let { T(it, Rot, 15, Modifier.padding(vertical = 6.dp)) }
-    BasicTextField(Blatt.text, { Blatt.text = it }, Modifier.fillMaxWidth(), textStyle = TextStyle(Hell, 19.sp, lineHeight = 26.sp, fontFamily = Schrift), cursorBrush = SolidColor(Rot)) { innen ->
+    val hier = if (Vorleser.laeuft) remember(Vorleser.nummer, Blatt.text) { Vorleser.stelle(Blatt.text, Vorleser.nummer) } else null
+    val zeigen = remember(hier) { VisualTransformation { t -> TransformedText(if (hier == null || hier.last >= t.length) t else buildAnnotatedString { append(t); addStyle(SpanStyle(Nacht, background = Cyan), hier.first, hier.last + 1) }, OffsetMapping.Identity) } }
+    BasicTextField(Blatt.text, { Blatt.text = it }, Modifier.fillMaxWidth(), visualTransformation = zeigen, textStyle = TextStyle(Hell, 19.sp, lineHeight = 26.sp, fontFamily = Schrift), cursorBrush = SolidColor(Rot)) { innen ->
         Box(Modifier.fillMaxWidth().heightIn(min = 240.dp).background(Tief).border(1.dp, if (hoert) Gelb else Grau.copy(alpha = .5f)).padding(14.dp)) {
-            if (Blatt.text.isEmpty()) T("Schreib, füge ein oder diktiere. Satzzeichen setzt die Erkennung selbst.", Grau, 19); innen()
+            if (Blatt.text.isEmpty()) T("Schreib, füge ein oder diktiere. Satzzeichen kommen von selbst.", Grau, 19); innen()
         }
     }
     Row(Modifier.padding(top = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
@@ -73,8 +85,10 @@ internal object Blatt {
         Knopf(if (sicher) "Sicher?" else "Leeren", Modifier.weight(1f).fillMaxHeight(), Rot, sicher, da, true) { if (sicher) { Vorleser.stopp(); Blatt.text = "" } else sicher = true }
     }
     Titel("Tempo")
-    Wahl(listOf(.8f to "Ruhig", 1f to "Normal", 1.3f to "Flott", 1.7f to "Schnell"), tempo) { tempo = it; e.lesetempo = it }
-    T("Alles läuft auf deinem Handy. In anderen Apps kannst du Text markieren und im Menü „Vorlesen“ wählen oder Text an Simple-Agent teilen.", Grau, 15, Modifier.padding(top = 14.dp))
+    Wahl(listOf(.8f to "Ruhig", 1f to "Normal", 1.3f to "Flott", 1.7f to "Schnell"), tempo) { tempo = it; e.lesetempo = it; Vorleser.tempo(it) }
+    Spacer(Modifier.height(8.dp))
+    for (s in listOf(Seite.STIMME, Seite.DIKTAT)) Punkt(s, stand(s)) { MainActivity.seite = s }
+    T("Alles läuft in dieser App, ohne Internet und ohne die Sprachfunktionen des Handys. Beim Diktieren kannst du „Punkt“, „Komma“, „Fragezeichen“, „neue Zeile“, „neuer Absatz“ und „lösche den letzten Satz“ sagen. In anderen Apps kannst du Text markieren und im Menü „Vorlesen“ wählen oder Text an Simple-Agent teilen.", Grau, 15, Modifier.padding(top = 14.dp))
 }
 
 /** Einkaufsliste, andere Listen und was sich die App merken soll. */

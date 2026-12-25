@@ -91,7 +91,7 @@ object Einsprechen {
                         if (still > 20 * Hoeren.RATE / Mikrofon.STUECK) throw IllegalStateException("Ich habe 20 Sekunden nichts gehört")
                         when (s.hoere(a, sprache)) {
                             Sammler.Was.GUT -> { stand = s.fertig.size; hinweis = null; Assistent.piep() }
-                            Sammler.Was.UNKLAR -> hinweis = "Das klang nicht nach „Computer“. Sag es noch einmal, mit kurzer Pause davor und danach."
+                            Sammler.Was.UNKLAR -> hinweis = "Das klang nicht nach „${Assistent.e.rufname}“. Sag es noch einmal, mit kurzer Pause davor und danach."
                             Sammler.Was.NICHTS -> {}
                         }
                     }

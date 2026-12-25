@@ -1,0 +1,137 @@
+Okay stell bitte mal einen Timer auf zwölf Minuten	timer
+Kannst du einen Timer für 25 Minuten stellen	timer
+Ich brauche einen Timer von zwei Stunden	timer
+Timer eine Stunde und 15 Minuten	timer
+Gib mir in einer Viertelstunde Bescheid	timer
+Erinner mich in einer Stunde an die Wäsche	timer	wäsche
+Lösch den Timer	timer_aus
+Beende den Timer	timer_aus
+Wie viel Zeit ist noch auf dem Timer	timer_zeigen
+Weck mich bitte morgen früh um Viertel nach sechs	wecker
+Kannst du mich um 7 Uhr wecken	wecker
+Stell einen Wecker für 5:45 Uhr	wecker
+Den Wecker auf neun stellen	wecker
+Wecker morgen 6 Uhr	wecker
+Stell den Wecker aus	wecker_aus
+Habe ich einen Wecker gestellt	wecker_zeigen
+Was liegt heute an	termine_lesen
+Was steht morgen im Kalender	termine_lesen
+Habe ich am Montag was vor	termine_lesen
+Gibt es heute Termine	termine_lesen
+Welche Termine habe ich heute	termine_lesen
+Lies mir den Kalender vor	termine_lesen
+Was ist heute geplant	termine_lesen
+Hab ich morgen frei	termine_lesen
+Und was steht übermorgen an	termine_lesen
+Trag am 15. Januar um 14 Uhr Tüv ein	termin_neu	tüv
+Neuer Termin morgen um 11 Uhr Telefonat mit Herrn Schmidt	termin_neu	telefonat mit herrn schmidt
+Mach die Einstellungen auf	app_oeffnen	einstellungen
+Öffne bitte den Browser	app_oeffnen	browser
+Starte Netflix	app_oeffnen	netflix
+Ich möchte Chrome öffnen	app_oeffnen	chrome
+Wechsel zu Telegram	app_oeffnen	telegram
+Kannst du die Kamera aufmachen	app_oeffnen	kamera
+Mach mir mal Licht	lampe		an
+Kannst du das Licht anmachen	lampe		an
+Mach das Licht aus bitte	lampe		aus
+Licht bitte ausschalten	lampe		aus
+Schalt die Taschenlampe wieder aus	lampe		aus
+Lautstärke hoch	lautstaerke		lauter
+Kannst du etwas lauter machen	lautstaerke		lauter
+Das ist zu leise	lautstaerke		lauter
+Musik ein bisschen leiser	lautstaerke		leiser
+Dreh mal lauter	lautstaerke		lauter
+Stell den Ton auf 20 Prozent	lautstaerke		20
+Lautstärke 70	lautstaerke		70
+Halbe Lautstärke	lautstaerke		50
+Leise	lautstaerke		leiser
+Ton aus	lautstaerke		stumm
+Schalt die Musik an	musik		start
+Kannst du Musik abspielen	musik		start
+Mach bitte etwas Musik	musik		start
+Starte Musik	musik		start
+Kannst du Musik anmachen	musik		start
+Schalt die Musik aus	musik		pause
+Musik anhalten	musik		pause
+Stopp	musik		pause
+Mach mal Pause	musik		pause
+Hör auf zu spielen	musik		pause
+Musik fortsetzen	musik		fortsetzen
+Lass die Musik weiterlaufen	musik		fortsetzen
+Mach das nächste Lied an	musik		weiter
+Nächstes	musik		weiter
+Nächstes Lied bitte	musik		weiter
+Überspring den Song	musik		weiter
+Geh zum nächsten Lied	musik		weiter
+Spiel das vorherige Lied	musik		zurück
+Vorheriger Titel	musik		zurück
+Kannst du Thunderstruck von AC/DC spielen	musik	thunderstruck von ac/dc	start
+Ich möchte Atemlos von Helene Fischer hören	musik	atemlos von helene fischer	start
+Spiel mir den Song Westerland von den Ärzten	musik	westerland von den ärzten	start
+Spiel Musik von Coldplay ab	musik	coldplay	start
+Starte meine Lieblingssongs	musik	meine lieblingssongs	start
+Spiel die Playlist Chillen auf Spotify	musik	die playlist chillen	start
+Spiel meine Playlist Autofahrt ab	musik	meine playlist autofahrt	start
+Mach meine Playlist Sport an	musik	meine playlist sport	start
+Navigier mich nach Frankfurt	navigation	frankfurt
+Navigiere mich zur Arbeit	navigation	arbeit
+Bring mich zum Bahnhof	navigation	bahnhof
+Starte Navigation nach Hause	navigation	hause
+Ich will nach Leipzig fahren	navigation	leipzig
+Wie komme ich nach Hause	navigation	hause
+Route zum Supermarkt	navigation	supermarkt
+Wie wird das Wetter in Berlin morgen	wetter	berlin
+Wird es heute regnen	wetter
+Regnet es morgen in München	wetter	münchen
+Wie warm ist es	wetter
+Wie kalt wird es heute Nacht	wetter
+Wetter morgen	wetter
+Wetter in Köln	wetter	köln
+Was für Wetter ist heute	wetter
+Wie ist das Wetter heute	wetter
+Scheint morgen die Sonne	wetter
+Ruf bitte meine Mutter an	anrufen	meine mutter
+Ruf Max Müller an	anrufen	max müller
+Kannst du Papa anrufen	anrufen	papa
+Papa anrufen bitte	anrufen	papa
+Ruf Oma auf dem Handy an	anrufen	oma
+Schreib Mama dass ich um acht zu Hause bin	nachricht	ich bin um acht zu hause	mama
+Schreib Tom eine Nachricht dass ich krank bin	nachricht	ich bin krank	tom
+Schick Mama eine Nachricht ich bin gleich da	nachricht	ich bin gleich da	mama
+Schreib eine Nachricht an Lisa ich komme später	nachricht	ich komme später	lisa
+Schreib eine WhatsApp an Tom dass ich gleich da bin	nachricht	ich bin gleich da	tom|whatsapp
+Lies mir meine Nachrichten vor	nachrichten_lesen
+Gibt es neue Nachrichten	nachrichten_lesen
+Wer hat mir geschrieben	nachrichten_lesen
+Setze Eier auf meine Einkaufsliste	liste_dazu	eier	einkaufsliste
+Füg Nudeln zur Einkaufsliste hinzu	liste_dazu	nudeln	einkaufsliste
+Kannst du Milch auf die Einkaufsliste schreiben	liste_dazu	milch	einkaufsliste
+Eier und Milch auf die Einkaufsliste	liste_dazu	eier und milch	einkaufsliste
+Zeig mir die Einkaufsliste	liste_lesen		einkaufsliste
+Was ist auf meiner Einkaufsliste	liste_lesen		einkaufsliste
+Lösch Milch von der Einkaufsliste	liste_weg	milch	einkaufsliste
+Einkaufsliste leeren	liste_leeren		einkaufsliste
+Merk dir ich habe in Reihe 5 geparkt	merken	ich habe in reihe 5 geparkt
+Kannst du mir sagen wie spät es ist	sofort
+Sag mir die Uhrzeit	sofort
+Den wievielten haben wir heute	sofort
+Wie viel Prozent Akku habe ich	sofort
+Was ist 12 plus 30	sofort
+Rechne 100 geteilt durch 4	sofort
+Vielen Dank	sofort
+Was kannst du machen	sofort
+Wie lange noch bis Silvester	sofort
+Wie groß ist der Eiffelturm	hilfe
+Erzähl mir was über Hamburg	hilfe
+Was ist ein Akku	hilfe
+Kennst du einen guten Film	hilfe
+Wer hat den Wecker erfunden	hilfe
+Wie heißt der Sänger von Queen	hilfe
+Was kostet ein Döner	hilfe
+Ich bin müde	hilfe
+Wer spielt heute Fußball	hilfe
+Wann fährt der nächste Zug nach Berlin	hilfe
+Wie viele Einwohner hat Köln	hilfe
+Ich war gestern in Hamburg	hilfe
+Das Licht ist schön heute	hilfe
+Kannst du singen	hilfe

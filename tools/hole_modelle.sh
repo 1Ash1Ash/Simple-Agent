@@ -12,7 +12,7 @@ hole() { # Adresse Datei Prüfsumme
   curl -fsSL --retry 5 --retry-all-errors -o "$2" "$1"
   echo "$3  $2" | sha256sum -c --quiet
 }
-hole $S/v1.12.40/sherpa-onnx-1.12.40.aar app/libs/sherpa-onnx.aar a7699d6a2e638a38791b2459cb0099c7577e6e5fca6b8ae916742c872a618b82
+hole $S/v1.13.8/sherpa-onnx-1.13.8.aar app/libs/sherpa-onnx.aar 633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96
 hole $S/asr-models/silero_vad.onnx "$ZIEL/vad.onnx" 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
 hole $W/melspectrogram.onnx "$ZIEL/mel.onnx" ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f
 hole $W/embedding_model.onnx "$ZIEL/merkmale.onnx" 70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f

@@ -37,6 +37,8 @@ import java.util.concurrent.TimeoutException
 class Aktionen(private val ctx: Context) {
     private val zone get() = ZoneId.systemDefault()
 
+    private val kalender = Kalender(ctx)
+
     fun plane(b: Befehl): Plan {
         val z = Zugriffe.fuer(b.aktion) ?: throw Hinweis("Das kann ich nicht.")
         if (z.systemrechte.any { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED })
@@ -68,12 +70,12 @@ class Aktionen(private val ctx: Context) {
                 val t = b.zeit.lowercase(); val tag = Zeit.nurTag(b.zeit, heute)
                 val montag = heute.minusDays(heute.dayOfWeek.value - 1L); val samstag = montag.plusDays(5)
                 when {
-                    tag != null -> Zeit.sag(tag, heute).let { s -> Plan(z, "Deine Termine für $s vorlesen") { termine(tag, tag, s) } }
-                    Regex("nächste[nr]? termin|als nächstes").containsMatchIn(t) -> Plan(z, "Deinen nächsten Termin vorlesen") { naechster() }
-                    Regex("(?:nächste[rn]?|kommende[rn]?) woche").containsMatchIn(t) -> Plan(z, "Deine Termine der nächsten Woche vorlesen") { termine(montag.plusDays(7), montag.plusDays(13), "nächste Woche") }
-                    "woche" in t && "wochenende" !in t -> Plan(z, "Deine Termine dieser Woche vorlesen") { termine(heute, montag.plusDays(6), "diese Woche") }
-                    "wochenende" in t -> Plan(z, "Deine Termine am Wochenende vorlesen") { termine(maxOf(heute, samstag), samstag.plusDays(1), "am Wochenende") }
-                    else -> Plan(z, "Deine Termine für heute vorlesen") { termine(heute, heute, "heute") }
+                    tag != null -> Zeit.sag(tag, heute).let { s -> Plan(z, "Deine Termine für $s vorlesen") { kalender.lies(tag, tag, s) } }
+                    Regex("nächste[nr]? termin|als nächstes").containsMatchIn(t) -> Plan(z, "Deinen nächsten Termin vorlesen") { kalender.naechster() }
+                    Regex("(?:nächste[rn]?|kommende[rn]?) woche").containsMatchIn(t) -> Plan(z, "Deine Termine der nächsten Woche vorlesen") { kalender.lies(montag.plusDays(7), montag.plusDays(13), "nächste Woche") }
+                    "woche" in t && "wochenende" !in t -> Plan(z, "Deine Termine dieser Woche vorlesen") { kalender.lies(heute, montag.plusDays(6), "diese Woche") }
+                    "wochenende" in t -> Plan(z, "Deine Termine am Wochenende vorlesen") { kalender.lies(maxOf(heute, samstag), samstag.plusDays(1), "am Wochenende") }
+                    else -> Plan(z, "Deine Termine für heute vorlesen") { kalender.lies(heute, heute, "heute") }
                 }
             }
             "app_oeffnen" -> {
@@ -84,23 +86,18 @@ class Aktionen(private val ctx: Context) {
             "lautstaerke" -> laut(z, b.wert)
             "musik" -> if (b.wert == "fortsetzen") {
                 // „Weiter“ heißt: Ist sie aus, wieder an. Läuft sie, das nächste Lied.
-                if (musikLaeuft()) plane(b.copy(wert = "weiter")) else Plan(z, "Musik fortsetzen") {
-                    taste(KeyEvent.KEYCODE_MEDIA_PLAY)
-                    if (!warteAufMusik()) throw Hinweis("Die Musik ist nicht angesprungen. Sag „Musik an“, dann starte ich deine Musik-App.")
-                    "Musik läuft weiter."
+                if (musik.laeuft()) plane(b.copy(wert = "weiter")) else Plan(z, "Musik fortsetzen") {
+                    musik.taste(KeyEvent.KEYCODE_MEDIA_PLAY)
+                    if (musik.warte(3_000)) "Musik läuft weiter." else musikAn()
                 }
-            } else if (b.text.isNotBlank() && b.wert in setOf("", "start")) Plan(z, "${gross(b.text)} spielen") { spiele(b.text) } else {
+            } else if (b.text.isNotBlank() && b.wert in setOf("", "start")) Plan(z, "${gross(b.text)} spielen") { spiele(b.text) }
+            else if (b.wert !in setOf("pause", "weiter", "zurück")) Plan(z, "Musik starten") { if (musik.laeuft()) "Die Musik läuft schon." else musikAn() } else {
                 val (taste, was, danach) = when (b.wert) {
                     "pause" -> Triple(KeyEvent.KEYCODE_MEDIA_PAUSE, "Musik anhalten", "Pause.")
                     "weiter" -> Triple(KeyEvent.KEYCODE_MEDIA_NEXT, "Nächstes Lied spielen", "Nächstes Lied.")
-                    "zurück" -> Triple(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Voriges Lied spielen", "Voriges Lied.")
-                    else -> Triple(KeyEvent.KEYCODE_MEDIA_PLAY, "Musik starten", "Musik startet.")
+                    else -> Triple(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Voriges Lied spielen", "Voriges Lied.")
                 }
-                Plan(z, was) {
-                    if (taste == KeyEvent.KEYCODE_MEDIA_PLAY) Assistent.e.app(AppArt.MUSIK)?.let { p -> musikApp(p)?.let { return@Plan it } }
-                    taste(taste)
-                    danach
-                }
+                Plan(z, was) { musik.taste(taste); danach }
             }
             "navigation" -> {
                 val ziel = if (b.text.lowercase() in setOf("hause", "nach hause")) "Zuhause" else b.text
@@ -242,49 +239,53 @@ class Aktionen(private val ctx: Context) {
 
     private fun gross(t: String) = t.split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
 
-    /** Ein bestimmtes Lied. Was gespielt wird, sucht die Musik-App selbst aus. */
-    private fun taste(t: Int) { val am = ctx.getSystemService(AudioManager::class.java); for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) am.dispatchMediaKeyEvent(KeyEvent(a, t)) }
-    /** Nur Musik anderer Apps. Meine eigene Stimme zählt nicht. */
-    private fun musikLaeuft() = ctx.getSystemService(AudioManager::class.java).activePlaybackConfigurations
-        .any { it.audioAttributes.usage in setOf(android.media.AudioAttributes.USAGE_MEDIA, android.media.AudioAttributes.USAGE_UNKNOWN) }
-    private fun warteAufMusik(): Boolean { repeat(20) { if (musikLaeuft()) return true; Thread.sleep(200) }; return false }
+    // ---------- Musik ----------
 
-    /** Öffnet eine Playlist und sagt ehrlich, wenn die App sie nur zeigt statt abzuspielen. */
+    private val musik = Musik(ctx)
+    private fun appName(p: String) = runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(p, 0)).toString() }.getOrDefault("Die Musik-App")
+    /** Die gewählte Musik-App, sonst Spotify, sonst die zuletzt benutzte oder die einzige. */
+    private fun musikApp(): String? {
+        fun da(p: String) = ctx.packageManager.getLaunchIntentForPackage(p) != null
+        return Assistent.e.app(AppArt.MUSIK)?.takeIf(::da) ?: Playlists.SPOTIFY.takeIf(::da) ?: musik.letzteApp()?.takeIf(::da) ?: auswahl(AppArt.MUSIK).singleOrNull()?.first
+    }
+    private val tipp get() = if (Lauscher.erlaubt(ctx)) "" else " Zuverlässiger wird es mit der Fernbedienung, die du in der App unter Playlists einschaltest."
+
+    private fun musikAn(): String {
+        val p = musikApp(); val start = p?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
+        return when (musik.spieleWeiter(p, start?.let { i -> { starte(i, "Musik startet.", appName(p)) } })) {
+            Musik.Ergebnis.STUMM -> throw Hinweis(if (p == null) "Ich finde keine Musik-App. Wähle sie in der App unter Standard-Apps aus." else "${appName(p)} spielt nicht los. Starte dort einmal ein Lied von Hand, dann geht es." + tipp)
+            else -> "Musik läuft."
+        }
+    }
+
+    /** Sagt ehrlich, was herausgekommen ist. */
+    private fun wunsch(name: String, p: String?, bitte: (android.media.session.MediaController.TransportControls) -> Unit, oeffne: () -> Unit): String {
+        val app = p?.let(::appName) ?: "Die Musik-App"
+        return when (musik.wuensche(p, bitte, oeffne)) {
+            Musik.Ergebnis.WUNSCH -> "$name läuft."
+            Musik.Ergebnis.IRGENDWAS -> throw Hinweis("$app spielt, hat $name aber vielleicht nicht angenommen.$tipp")
+            Musik.Ergebnis.STUMM -> throw Hinweis("$app ist offen, spielt aber nicht los. Tippe dort auf Abspielen.$tipp")
+        }
+    }
+
     private fun playlist(adresse: String, name: String): String {
-        val lief = musikLaeuft()
-        starte(Intent(Intent.ACTION_VIEW, Uri.parse(adresse)).apply { if (adresse.startsWith("spotify:")) setPackage(Playlists.SPOTIFY) }, "", if (adresse.startsWith("spotify:")) "Spotify" else "eine passende App")
-        if (!lief && !warteAufMusik()) throw Hinweis("$name ist offen, aber die Musik ist nicht von allein gestartet. Tippe dort auf Abspielen.")
-        return "$name kommt."
+        val spotify = adresse.startsWith("spotify:"); val p = if (spotify) Playlists.SPOTIFY else null
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(adresse)).setPackage(p)
+        return wunsch(name, p, { it.playFromUri(Uri.parse(adresse.removeSuffix(":play")), null) }) { starte(i, "$name startet.", if (spotify) "Spotify" else "eine passende App") }
     }
 
     private fun spiele(titel: String): String {
         Playlists.finde(titel, Assistent.e.playlists)?.let { (n, a) -> return playlist(a, n) }
-        val app = Assistent.e.app(AppArt.MUSIK)
-        if (Playlists.lieblinge(titel) && (app == Playlists.SPOTIFY || app == null) && ctx.packageManager.getLaunchIntentForPackage(Playlists.SPOTIFY) != null) return playlist(Playlists.LIEBLINGE, "Deine Lieblingssongs")
-        Playlists.name(titel)?.let { n -> return starte(Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-            .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/playlist").putExtra("android.intent.extra.playlist", n).putExtra(android.app.SearchManager.QUERY, n),
-            "Playlist ${gross(n)} kommt.", "eine Musik-App, die Playlists annimmt,", AppArt.MUSIK) }
-        val i = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-            .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*").putExtra(android.app.SearchManager.QUERY, titel)
-        val name = Assistent.e.app(AppArt.MUSIK)?.let { p -> runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(p, 0)).toString() }.getOrNull()
-            .takeIf { Intent(i).setPackage(p).resolveActivity(ctx.packageManager) != null } }
-        return starte(i, "${gross(titel)} kommt${name?.let { " in $it" }.orEmpty()}.", "eine Musik-App, die Liedwünsche annimmt,", AppArt.MUSIK)
-    }
-
-    /** Startet Musik in der gewählten App, oder null, wenn sie das nicht anbietet. */
-    private fun musikApp(p: String): String? {
-        val pm = ctx.packageManager; val name = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrNull() ?: return null
-        // Leere Suche heißt laut Android: Spiel irgendetwas Passendes.
-        val i = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(p)
-            .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*").putExtra(android.app.SearchManager.QUERY, "")
-        if (i.resolveActivity(pm) != null) return starte(i, "$name startet.", name)
-        val r = pm.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(p), 0).firstOrNull()?.activityInfo
-        if (r != null) {
-            for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) ctx.sendOrderedBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON)
-                .setComponent(ComponentName(r.packageName, r.name)).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(a, KeyEvent.KEYCODE_MEDIA_PLAY)), null)
-            return "$name startet."
-        }
-        return pm.getLaunchIntentForPackage(p)?.let { starte(it, "$name ist offen.", name) }
+        val p = musikApp()
+        if (Playlists.lieblinge(titel) && p == Playlists.SPOTIFY) return playlist(Playlists.LIEBLINGE, "Deine Lieblingsmusik")
+        val liste = Playlists.name(titel); val suche = liste ?: titel
+        val i = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(android.app.SearchManager.QUERY, suche)
+            .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, if (liste != null) "vnd.android.cursor.item/playlist" else "vnd.android.cursor.item/*")
+        if (liste != null) i.putExtra("android.intent.extra.playlist", liste)
+        // Kann die App keine Wünsche, entscheidet Android, welche es kann.
+        val kann = p?.takeIf { Intent(i).setPackage(it).resolveActivity(ctx.packageManager) != null }
+        return wunsch(if (liste != null) "Playlist ${gross(liste)}" else gross(titel), kann, { it.playFromSearch(suche, i.extras) }) {
+            starte(i.setPackage(kann), "${gross(suche)} startet.", "eine Musik-App, die Wünsche annimmt,") }
     }
 
     /** Apps, die für [a] infrage kommen: Paketname und Name. */
@@ -333,40 +334,6 @@ class Aktionen(private val ctx: Context) {
         arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME),
         "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${CalendarContract.Calendars.VISIBLE} = 1", null,
         "${CalendarContract.Calendars.IS_PRIMARY} DESC, ${CalendarContract.Calendars._ID}")?.use { if (it.moveToFirst()) it.getLong(0) to (it.getString(1) ?: "") else null }
-
-    private class Eintragung(val tag: java.time.LocalDate, val sagt: String, val beginn: Long)
-
-    private fun lade(von: java.time.LocalDate, bis: java.time.LocalDate, hoechstens: Int = Int.MAX_VALUE, ab: Long = 0): List<Eintragung> {
-        val a = von.atStartOfDay(zone).toInstant().toEpochMilli(); val e = bis.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().let { ContentUris.appendId(it, a); ContentUris.appendId(it, e - 1) }.build()
-        val l = mutableListOf<Eintragung>()
-        ctx.contentResolver.query(uri, arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.END),
-            "${CalendarContract.Instances.VISIBLE} = 1", null, "${CalendarContract.Instances.BEGIN}")?.use { c ->
-            while (c.moveToNext() && l.size < hoechstens) {
-                val titel = c.getString(0)?.ifBlank { null } ?: "Ohne Titel"; val beginn = c.getLong(1); val i = java.time.Instant.ofEpochMilli(beginn)
-                if (beginn < ab) continue
-                if (c.getInt(2) == 1) {
-                    // Ganztägiges steht in UTC im Kalender und ragt je nach Zeitzone in die Nachbartage.
-                    val t = i.atZone(ZoneOffset.UTC).toLocalDate(); val ende = java.time.Instant.ofEpochMilli(c.getLong(3)).atZone(ZoneOffset.UTC).toLocalDate()
-                    if (t <= bis && ende > von) l += Eintragung(maxOf(t, von), "ganztägig $titel", if (t < von) Long.MIN_VALUE else t.atStartOfDay(zone).toInstant().toEpochMilli() - 1)
-                } else { val s = i.atZone(zone); l += if (s.toLocalDate() < von) Eintragung(von, "weiterhin $titel", beginn) else Eintragung(s.toLocalDate(), "um ${Zeit.sag(s.toLocalTime())} $titel", beginn) }
-            }
-        }
-        return l.sortedWith(compareBy({ it.tag }, { it.beginn }))
-    }
-
-    private fun termine(von: java.time.LocalDate, bis: java.time.LocalDate, sagt: String): String {
-        val l = lade(von, bis); val anfang = sagt.replaceFirstChar { it.uppercase() }; val heute = java.time.LocalDate.now()
-        fun s(x: Eintragung) = if (von == bis) x.sagt else "${Zeit.sag(x.tag, heute)} ${x.sagt}"
-        val rest = if (l.size > 8) " Und ${l.size - 8} weitere." else ""
-        return when (l.size) { 0 -> "$anfang steht nichts im Kalender."; 1 -> "$anfang: ${s(l[0])}."; else -> "$anfang sind es ${l.size} Termine: ${l.take(8).joinToString(if (von == bis) ", " else "; ") { s(it) }}.$rest" }
-    }
-
-    private fun naechster(): String {
-        val heute = java.time.LocalDate.now()
-        val x = lade(heute, heute.plusDays(365), 1, System.currentTimeMillis()).firstOrNull() ?: return "Im nächsten Jahr steht nichts im Kalender."
-        return "Dein nächster Termin ist ${Zeit.sag(x.tag, heute)} ${x.sagt}."
-    }
 
     // ---------- Apps ----------
 

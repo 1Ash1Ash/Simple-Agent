@@ -6,6 +6,19 @@ import org.json.JSONObject
 
 /** Das Einzige, was ein Modell liefern darf. Ob es ausgeführt wird, entscheidet allein [Gehirn]. */
 data class Befehl(val aktion: String, val zeit: String = "", val text: String = "", val wert: String = "") {
+    /**
+     * Kommt das Wesentliche im gesprochenen [satz] vor? Kleine Modelle erfinden sonst Angaben oder wiederholen ein Beispiel.
+     * Jede Zahl in der Zeit muss gesagt worden sein, vom Text und von der Zeit wenigstens ein Wort.
+     */
+    fun belegt(satz: String): Boolean {
+        fun worte(t: String) = Zeit.saeubern(t).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.map { w -> Zahlen.zahl(w)?.toString() ?: w }
+        val da = worte(satz)
+        fun drin(w: String) = da.any { it == w || w.length >= 4 && it.length >= 4 && (it.take(4) == w.take(4) || w in it || it in w) }
+        val z = worte(zeit); val t = worte(text).filter { it.length >= 3 || it.all(Char::isDigit) }
+        if (z.any { it[0].isDigit() && it != "0" && !drin(it) } || z.isNotEmpty() && z.none(::drin)) return false
+        return t.isEmpty() || t.any(::drin) || aktion == "app_oeffnen" && text == "kamera" && da.any { it.startsWith("foto") || it == "bild" || it == "selfie" }
+    }
+
     companion object {
         const val HILFE = "hilfe"
         val AKTIONEN = listOf(

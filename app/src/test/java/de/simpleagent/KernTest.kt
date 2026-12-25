@@ -82,7 +82,7 @@ class VerstehenTest {
     @Test fun ueberarbeiteteRegeln() {
         fun b(t: String) = Regeln.finde(t)?.let { "${it.aktion}|${it.text}|${it.wert}" }
         assertEquals("anrufen|mama|", b("Ruf Mama auf dem Handy an")); assertEquals("anrufen|tom|", b("Ruf bitte bei Tom an"))
-        assertEquals("musik|rammstein|start", b("Spiel Musik von Rammstein auf Spotify")); assertEquals(null, b("Spiel etwas Musik auf Spotify"))
+        assertEquals("musik|rammstein|start", b("Spiel Musik von Rammstein auf Spotify")); assertEquals("musik||start", b("Spiel etwas Musik auf Spotify"))
         assertEquals("musik||fortsetzen", b("Spiel weiter Musik")); assertEquals("musik||weiter", b("Spiel das nächste Lied"))
         assertEquals("nachricht|Ich bin gleich da|Tom", b("Schreib Tom ich bin gleich da")); assertEquals(null, b("Schreib auf ich muss los"))
         assertEquals("liste_dazu|Milch|Einkaufsliste", b("Wir brauchen noch Milch")); assertEquals("liste_dazu|Eier|Einkaufsliste", b("Ich brauche noch Eier auf der Einkaufsliste"))
@@ -199,6 +199,79 @@ class GehirnTest {
         assertEquals(1, m.suche("Wo ist mein Fahrrad?").size); assertEquals(1, m.suche("Welche Nummer hat mein Spind?").size)
         assertEquals(0, m.suche("Wo ist mein Auto?").size); assertEquals(0, m.suche("Was ist das?").size)
         assertEquals(m, Merker.ausJson(m.zuJson()))
+    }
+    @Test fun vorschlaegeOhneWeckwort() {
+        assertEquals("stopp", Weckwort.ohne("Computer, Computer, stopp", listOf("Computer"))); assertEquals("Licht an", Weckwort.ohne("Hey Jarvis Licht an", listOf("Computer", "Hey Jarvis"))); assertEquals("Musik an", Weckwort.ohne("Musik an", listOf("Computer")))
+        val s = listOf("Computer stopp", "Computer Stopp.", "computer stopp", "Computer, Musik an", "Musik an.", "Licht an", "Ja", "ja", "Mach mal bitte das Licht aus", "mach mal bitte das licht aus")
+        assertEquals(listOf("Musik an", "Mach mal bitte das Licht aus"), Weckwort.vorschlaege(s, listOf("Sternenlicht", "Computer")))
+    }
+    /** Was die Spracherkennung aus gesprochenen Befehlen wirklich gemacht hat, samt ihren Hörfehlern. */
+    @Test fun verhoertesWirdVerstanden() {
+        val erkenner = Erkenner(File("src/main/assets/erkenner.bin").inputStream())
+        val falsch = File("../tools/verhoert.tsv").readLines().filter { it.isNotBlank() }.map { it.split("\t") }.mapNotNull { (satz, soll) ->
+            val ist = if (Sofort.antwort(satz, LocalDateTime.of(2026, 12, 24, 20, 5)) { 50 } != null) "sofort" else (Regeln.finde(satz) ?: erkenner.befehl(satz))?.aktion ?: "hilfe"
+            if (ist == soll) null else "$satz -> $ist statt $soll" }
+        assertTrue("$falsch", falsch.isEmpty())
+        for (s in listOf("wenn sie jemanden anrufen", "schreibt man das groß", "mein team macht pause", "das thema ist spannend")) assertEquals(s, null, Regeln.finde(s))
+    }
+    /** Alltägliche Sätze: Aktion und, wo angegeben, auch Text und Wert. Geht etwas an den Helfer, statt sofort zu klappen, zählt das als weitergegeben. */
+    @Test fun alltag() {
+        val erkenner = Erkenner(File("src/main/assets/erkenner.bin").inputStream())
+        var richtig = 0; val weiter = mutableListOf<String>(); val falsch = mutableListOf<String>()
+        val alle = (File("../tools/alltag.tsv").readLines() + File("../tools/alltag2.tsv").readLines()).filter { it.isNotBlank() }.map { it.split("\t") }
+        for (z in alle) {
+            val b = if (Sofort.antwort(z[0], LocalDateTime.of(2026, 12, 24, 20, 5)) { 50 } != null) Befehl("sofort") else Regeln.finde(z[0]) ?: erkenner.befehl(z[0]) ?: Befehl("hilfe")
+            val text = z.getOrNull(2).orEmpty(); val wert = z.getOrNull(3).orEmpty(); val soll = if (z[1] == "gemerkt") "hilfe" else z[1]
+            if (b.aktion == soll && (text.isEmpty() || b.text.lowercase() == text) && (wert.isEmpty() || b.wert.lowercase() == wert)) richtig++
+            else if (b.aktion == "hilfe") weiter += z[0] else falsch += "${z[0]} -> $b"
+        }
+        println("Alltag: $richtig von ${alle.size}\nALLTAG WEITER ${weiter.size}:\n${weiter.joinToString("\n")}\nALLTAG FALSCH ${falsch.size}:\n${falsch.joinToString("\n")}\nALLTAG ENDE")
+        assertTrue("$falsch", falsch.isEmpty()); assertTrue("$weiter", weiter.size <= alle.size / 20)
+    }
+    @Test fun rufnameAusDatei() { for ((a, b) in mapOf("hey_jarvis_v0.1.onnx" to "Hey Jarvis", "alexa.tflite" to "Alexa", "okay-nabu.tflite" to "Okay Nabu", "Mein Wort.onnx" to "Mein Wort", "7.onnx" to "7.onnx")) assertEquals(b, Einstellungen.rufname(a)) }
+    @Test fun frageNachDemKoennenTutNichts() {
+        val echt = Erkenner(File("src/main/assets/erkenner.bin").inputStream()); val u = Test_(Zugriffe.FEST.associateWith { Stufe.ERLAUBT }, echt = echt)
+        u.hilfe = Hilfe("", listOf(Befehl("timer", zeit = "zehn minuten", text = "nudeln")))
+        for (s in listOf("Was kannst du?", "Was kannst du alles?", "Was kannst du alles machen?", "Was kannst du denn so alles tun?", "Was kannst du für mich tun?", "Sag mir, was du alles kannst", "Was du kannst", "Was kann ich dich alles fragen?",
+            "Was kann ich sagen?", "Wobei kannst du mir helfen?", "Wie kannst du mir helfen?", "Welche Befehle kennst du?", "Was für Funktionen hast du?", "Was sind deine Funktionen?", "Hilfe", "Was kannst du noch?", "Und was kannst du sonst noch so?", "Was kann die App alles?"))
+            assertEquals(s, Sofort.KANN, Gehirn(u).verarbeite(s))
+        assertEquals(0, u.geplant); assertEquals(0, u.gesendet)
+        for (s in listOf("Was kann ich heute kochen", "Was kannst du mir über Napoleon sagen", "Wie kannst du das wissen")) assertNotEquals(s, Sofort.KANN, Gehirn(u).verarbeite(s))
+    }
+    @Test fun nurGesagtesWirdAusgefuehrt() {
+        val nudeln = Befehl("timer", zeit = "zehn minuten", text = "nudeln")
+        for (s in listOf("Was kannst du alles machen", "Erzähl mir was", "Kannst du auch Timer stellen", "Stell einen Timer auf fünf Minuten")) assertFalse(s, nudeln.belegt(s))
+        assertTrue(nudeln.belegt("Mach mir mal für die Nudeln 10 Minuten an")); assertTrue(nudeln.belegt("zehn Minuten für meine Nudeln"))
+        // Jedes Beispiel für das Modell muss selbst bestehen, sonst wäre die Prüfung zu streng.
+        File("src/main/assets/beispiele.txt").readLines().filter { it.isNotBlank() }.chunked(2).forEach { (s, a) -> assertTrue(s, Befehl.ausJson(a)!!.belegt(s)) }
+        assertTrue(Befehl("app_oeffnen", text = "kamera").belegt("ich will ein foto machen")); assertFalse(Befehl("navigation", text = "hauptbahnhof").belegt("wie geht es dir"))
+    }
+    @Test fun musikSollSpielenNichtNurAufgehen() {
+        for (s in listOf("Musik an", "Mach Musik an", "Spiel Musik", "Spiel mir etwas Musik", "Spiel ein bisschen Musik auf Spotify", "Mach Spotify an", "Spiel was auf Spotify", "Spiel Spotify ab", "Starte die Musik", "Spiel meine Musik", "Ich möchte Musik hören"))
+            assertEquals(s, Befehl("musik", wert = "start"), Regeln.finde(s))
+        for (s in listOf("Öffne Spotify", "Starte Spotify")) assertEquals(s, Befehl("app_oeffnen", text = "spotify"), Regeln.finde(s))
+    }
+    @Test fun sprechtextIstAusgeschrieben() {
+        for ((a, b) in mapOf("Es ist 14:35 Uhr." to "Es ist vierzehn Uhr fünfunddreißig.", "Um 18.00 Uhr" to "Um achtzehn Uhr", "Das kostet 12,50 €." to "Das kostet zwölf Euro fünfzig.", "Am 24.12.2026 ist frei" to "Am vierundzwanzigsten Dezember zweitausendsechsundzwanzig ist frei",
+            "der 3. Mai" to "der dritte Mai", "Heute ist Freitag, der 25. Dezember 2026." to "Heute ist Freitag, der fünfundzwanzigste Dezember zweitausendsechsundzwanzig.", "Das ist 3,5." to "Das ist drei Komma fünf.", "1.250 Leute" to "tausendzweihundertfünfzig Leute".replace("tausend", "eintausend"),
+            "z. B. 20 % mehr" to "zum Beispiel zwanzig Prozent mehr", "Es sind 8°C bei 30 km/h" to "Es sind acht Grad bei dreißig Kilometer pro Stunde", "im 3. Stock" to "im dritten Stock", "1 Euro" to "ein Euro", "5-10 Minuten" to "fünf bis zehn Minuten",
+            "Im Jahr 1989" to "Im Jahr neunzehnhundertneunundachtzig", "Es sind -5 Grad" to "Es sind minus fünf Grad", "Ruf 0170 an" to "Ruf null eins sieben null an", "Licht ist an." to "Licht ist an.", "Um 1:05 Uhr" to "Um ein Uhr fünf"))
+            assertEquals(a, b, Sprechtext.glatt(a))
+    }
+    @Test fun diktatWirdGeschrieben() {
+        for ((a, b) in mapOf("Hallo Anna Komma wie geht es dir Fragezeichen" to "Hallo Anna, wie geht es dir?", "Das ist gut. Neue Zeile. bis morgen" to "Das ist gut.\nBis morgen", "Neuer Absatz" to "\n\n", "Wir treffen uns um achtzehn Uhr dreißig." to "Wir treffen uns um 18 Uhr 30.",
+            "Das kostet zwölf Euro." to "Das kostet 12 Euro.", "Ich habe zwei Kinder." to "Ich habe zwei Kinder.", "Es sind fünfundzwanzig Leute" to "Es sind 25 Leute", "Komm auf den Punkt" to "Komm auf den Punkt", "Es sind drei Komma fünf Grad" to "Es sind 3,5 Grad",
+            "Der letzte Absatz ist gut" to "Der letzte Absatz ist gut", "zweitausend Euro" to "2000 Euro", "Lösche den letzten Satz." to Diktattext.LOESCHEN)) assertEquals(a, b, Diktattext.wandle(a))
+        assertEquals("", Diktattext.abstand("Hallo", ", ja")); assertEquals(" ", Diktattext.abstand("Hallo.", "Ja")); assertEquals("", Diktattext.abstand("Hallo\n", "Ja"))
+        fun weg(t: String) = t.dropLast(Diktattext.letzterSatz(t))
+        assertEquals("Eins.", weg("Eins. Zwei.")); assertEquals("", weg("Eins.")); assertEquals("Eins.\n", weg("Eins.\nZwei")); assertEquals("", weg(""))
+    }
+    @Test fun paketWirdAusgepackt() {
+        val d = java.nio.file.Files.createTempDirectory("paket").toFile(); val a = File(d, "x.tar.bz2")
+        org.apache.commons.compress.archivers.tar.TarArchiveOutputStream(org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream(a.outputStream())).use { t ->
+            for ((n, i) in listOf("m/a.onnx" to "A", "m/README" to "nein", "m/../../b.json" to "B")) { t.putArchiveEntry(org.apache.commons.compress.archivers.tar.TarArchiveEntry(n).apply { size = i.length.toLong() }); t.write(i.toByteArray()); t.closeArchiveEntry() } }
+        Pakete.packeAus(a, File(d, "z"), listOf("a.onnx", "b.json")); assertEquals(setOf("a.onnx", "b.json"), File(d, "z").list()!!.toSet()); assertEquals("B", File(d, "z/b.json").readText())
+        assertTrue(runCatching { Pakete.packeAus(a, File(d, "y"), listOf("fehlt")) }.isFailure); d.deleteRecursively()
     }
     @Test fun musikWeiterUndPlaylists() {
         for (s in listOf("Weiter", "Musik weiter", "Spiel weiter", "Mach weiter", "Mach die Musik wieder an", "Weiterspielen", "Spiel die Musik weiter")) assertEquals(s, Befehl("musik", wert = "fortsetzen"), Regeln.finde(s))
@@ -318,7 +391,7 @@ class GehirnTest {
         for ((satz, soll) in listOf(
             "navigiere nach köln und mach die musik an" to listOf("navigation", "musik"), "timer auf zehn minuten und öffne spotify" to listOf("timer", "app_oeffnen"),
             "öffne spotify und mach lauter" to listOf("app_oeffnen", "lautstaerke"), "weck mich um sieben und mach das licht aus" to listOf("wecker", "lampe"),
-            "trag morgen um acht brot und milch kaufen ein" to listOf<String>(),
+            "trag morgen um acht brot und milch kaufen ein" to listOf("termin_neu"),
         )) { val q = Test_(alle, echt = Erkenner(File("src/main/assets/erkenner.bin").inputStream())); Gehirn(q).verarbeite(satz); assertEquals(satz, soll, q.getan) }
         // Ein unbekannter Teil: gar nichts halb ausführen
         val v = Test_(alle); Gehirn(v).verarbeite("mach die taschenlampe an und bestell mir eine pizza"); assertTrue(v.getan.isEmpty())

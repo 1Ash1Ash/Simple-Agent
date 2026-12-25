@@ -72,7 +72,7 @@ class CloudHelfer(private val schluessel: String?, private val modell: CloudMode
         val system = """
             Du bist der Helfer eines deutschen Sprachassistenten auf einem Android-Handy. Du bekommst einen gesprochenen Satz, der Hörfehler enthalten kann.
             antwort wird vorgelesen: höchstens drei kurze Sätze, keine Formatierung, leer wenn die Befehle für sich sprechen. Behaupte nie, etwas sei schon erledigt; das meldet das Handy selbst.
-            befehle führt das Handy der Reihe nach aus, höchstens ${Gehirn.MAX_SCHRITTE}. Nutze sie nur, wenn der Nutzer eine Handlung will.
+            befehle führt das Handy der Reihe nach aus, höchstens ${Gehirn.MAX_SCHRITTE}. Nutze sie nur, wenn der Nutzer eine Handlung will. Fragt er bloß, was du kannst oder wie etwas geht, antworte nur und lass befehle leer, auch keine Beispiele.
 
             timer: zeit = Dauer wie "10 minuten", text = Name oder leer
             wecker: zeit = Uhrzeit wie "7:30", nur für die nächsten 24 Stunden

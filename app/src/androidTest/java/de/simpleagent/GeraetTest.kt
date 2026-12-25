@@ -3,6 +3,7 @@ package de.simpleagent
 import android.content.Intent
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -112,8 +113,61 @@ class GeraetTest {
             Assistent.frage("Wie spät ist es?", true); assertTrue(warte(40) { !Assistent.beschaeftigt })
         }
         ruf(true); Thread.sleep(16_000); assertTrue("Nach dem Befehl aus: ${fehler()}", Dienst.laeuft && Mikrofone.jetzt != null)
-        ctx.startService(Intent(ctx, Dienst::class.java).setAction(Dienst.STOPP))
+        // Ein neues Weckwort gilt sofort, ohne aus- und einzuschalten.
+        Assistent.e.weckwort = "Sternenlicht"; Dienst.neuesWort = true
+        assertTrue("Neues Weckwort wird nicht übernommen", warte(20) { !Dienst.neuesWort }); Thread.sleep(3_000); assertTrue(fehler(), warte(20) { Dienst.laeuft && Mikrofone.jetzt != null })
+        Assistent.e.weckwort = ""; ctx.startService(Intent(ctx, Dienst::class.java).setAction(Dienst.STOPP))
         ruf(false); assertTrue("Der einmalige Ruf endet nicht", warte(30) { !Dienst.laeuft })
+    }
+
+    @Test fun vorlesenMitKnoepfen() {
+        InstrumentationRegistry.getInstrumentation().startActivitySync(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        fun haupt(tu: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(tu)
+        haupt { Vorleser.lies(ctx, (1..12).joinToString(" ") { "Das ist der Satz Nummer $it, und er ist nicht besonders kurz." }, 1f) }
+        assertTrue("Fängt nicht an: ${Vorleser.fehler}", warte(40) { Vorleser.nummer == 1 }); Thread.sleep(2_000)
+        haupt { Vorleser.halte(true) }; Thread.sleep(1_500); val n = Vorleser.nummer; Thread.sleep(6_000); assertEquals("Pause hält nicht an", n, Vorleser.nummer)
+        haupt { Vorleser.springe(3) }; assertTrue("Springt nicht", warte(20) { Vorleser.nummer >= n + 3 }); assertFalse(Vorleser.pause)
+        shell("input keyevent KEYCODE_HOME"); val m = Vorleser.nummer; assertTrue("Liest im Hintergrund nicht weiter", warte(40) { Vorleser.nummer > m })
+        haupt { Vorleser.stopp() }; assertTrue(warte(20) { !Vorleser.laeuft }); assertEquals(null, Vorleser.fehler)
+    }
+
+    /** Eine nachgestellte Musik-App: Sie nimmt Wünsche nur über die Fernbedienung an. */
+    @Test fun musikSpieltWirklich() {
+        val ich = android.content.ComponentName(ctx, Lauscher::class.java).flattenToString(); shell("cmd notification allow_listener $ich"); assertTrue(warte(20) { Lauscher.erlaubt(ctx) })
+        val inst = InstrumentationRegistry.getInstrumentation(); val gehoert = java.util.Collections.synchronizedList(mutableListOf<String>()); lateinit var s: android.media.session.MediaSession
+        fun stand(z: Int, titel: String) {
+            s.setMetadata(android.media.MediaMetadata.Builder().putString(android.media.MediaMetadata.METADATA_KEY_TITLE, titel).build())
+            s.setPlaybackState(android.media.session.PlaybackState.Builder().setState(z, 0, 1f).setActions(-1).build())
+        }
+        val spielt = android.media.session.PlaybackState.STATE_PLAYING; val steht = android.media.session.PlaybackState.STATE_PAUSED
+        inst.runOnMainSync { s = android.media.session.MediaSession(ctx, "probe").apply { setCallback(object : android.media.session.MediaSession.Callback() {
+            override fun onPlay() { gehoert += "play"; stand(spielt, "altes") }
+            override fun onPlayFromSearch(q: String?, x: android.os.Bundle?) { gehoert += "suche $q"; if (q != "taub") stand(spielt, "$q") }
+        }); isActive = true }; stand(steht, "altes") }
+        try {
+            val m = Musik(ctx); val p = ctx.packageName; var offen = 0
+            assertEquals(Musik.Ergebnis.WUNSCH, m.wuensche(p, { it.playFromSearch("queen", null) }) { offen++ }); assertEquals(listOf("suche queen"), gehoert.toList()); assertEquals("App unnötig geöffnet", 0, offen)
+            assertEquals(Musik.Ergebnis.WUNSCH, m.wuensche(p, { it.playFromSearch("abba", null) }) { offen++ }); assertEquals(0, offen)
+            inst.runOnMainSync { stand(steht, "altes") }; gehoert.clear()
+            assertEquals(Musik.Ergebnis.WUNSCH, m.spieleWeiter(p) { offen++ }); assertEquals(listOf("play"), gehoert.toList()); assertEquals(0, offen)
+            inst.runOnMainSync { stand(steht, "altes") }
+            assertEquals("Nicht angenommener Wunsch gilt als erfüllt", Musik.Ergebnis.IRGENDWAS, m.wuensche(p, { it.playFromSearch("taub", null) }) { offen++ }); assertEquals(1, offen)
+        } finally { inst.runOnMainSync { s.release() }; shell("cmd notification disallow_listener $ich") }
+    }
+
+    @Test fun ausgeblendeteKalenderWerdenNichtVerschwiegen() {
+        val r = ctx.contentResolver; val k = android.provider.CalendarContract.Calendars.CONTENT_URI; val e = android.provider.CalendarContract.Events.CONTENT_URI; val heute = java.time.LocalDate.now()
+        fun alsAbgleich(u: android.net.Uri) = u.buildUpon().appendQueryParameter("caller_is_syncadapter", "true").appendQueryParameter("account_name", "probe").appendQueryParameter("account_type", "LOCAL").build()
+        val id = android.content.ContentUris.parseId(r.insert(alsAbgleich(k), android.content.ContentValues().apply {
+            put("account_name", "probe"); put("account_type", "LOCAL"); put("name", "Probe"); put("calendar_displayName", "Probe"); put("calendar_color", 1); put("calendar_access_level", 700); put("ownerAccount", "probe"); put("visible", 0); put("sync_events", 1) })!!)
+        try {
+            val kal = Kalender(ctx); assertEquals(Kalender.NICHTS_DA, kal.lies(heute, heute, "heute"))
+            val t = heute.atTime(15, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            r.insert(e, android.content.ContentValues().apply { put("calendar_id", id); put("title", "Zahnarzt"); put("dtstart", t); put("dtend", t + 3_600_000); put("eventTimezone", java.time.ZoneId.systemDefault().id) })
+            kal.lies(heute, heute, "heute").let { assertTrue(it, "ausgeblendeten Kalender, Probe" in it && "15 Uhr Zahnarzt" in it) }
+            Assistent.e.kalenderWahl = mapOf(id to true); assertEquals("Heute: um 15 Uhr Zahnarzt.", kal.lies(heute, heute, "heute"))
+            Assistent.e.kalenderWahl = mapOf(id to false); assertEquals("Heute steht nichts im Kalender.", kal.lies(heute, heute, "heute"))
+        } finally { Assistent.e.kalenderWahl = emptyMap(); r.delete(alsAbgleich(android.content.ContentUris.withAppendedId(k, id)), null, null) }
     }
 
     /** Kommt die Routine zur Minute, ohne dass jemand die App anfasst? */

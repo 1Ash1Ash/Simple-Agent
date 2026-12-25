@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import com.k2fsa.sherpa.onnx.*
+import de.simpleagent.kern.Diktattext
 
 /** Spracherkennung, komplett auf dem Handy. Wird vom Assistenten, der Diktat-Tastatur und dem Systemdienst geteilt. */
 object Hoeren {
@@ -64,9 +65,12 @@ class Satz(private val r: OnlineRecognizer) : AutoCloseable {
     /** Der Text nach dem Ruf, gemessen an der Zeit jeder Silbe. Nur vor [ende] sinnvoll. */
     var nachRuf = ""; private set
 
-    /** Schließt den Satz sofort ab. Etwas Stille hinterher, sonst fehlt die letzte Silbe. */
+    /**
+     * Schließt den Satz sofort ab. Das Modell gibt ein Wort erst aus, wenn es rund 1,6 Sekunden weiter ist. Ohne genug Stille
+     * hinterher fehlt das letzte Wort. Gemessen mit tools/alltag.tsv, gesprochen: 0,6 s verstehen 61 % der Befehle, 2 s 89 %.
+     */
     fun ende(): String {
-        s.acceptWaveform(FloatArray(Hoeren.RATE * 6 / 10), Hoeren.RATE)
+        s.acceptWaveform(FloatArray(Hoeren.RATE * 18 / 10), Hoeren.RATE)
         while (r.isReady(s)) r.decode(s)
         // Bei Geräuschen liefert das Modell einzelne Satzzeichen; sie sind kein Satz und kein Befehl.
         val e = r.getResult(s)
@@ -130,39 +134,87 @@ class Mikrofon(private val ctx: Context) : AutoCloseable {
     companion object { const val STUECK = 512 }
 }
 
-/** Nimmt einen einzelnen Satz auf, fürs Diktieren. Läuft auf eigenem Thread. */
+/**
+ * Schreibt Gesprochenes mit. Die schnelle Erkennung zeigt den Text schon beim Sprechen. Ist das genaue Modell geladen ([Paket.DIKTAT]),
+ * hört es jeden fertigen Satz noch einmal und liefert die endgültige Fassung.
+ */
 class Diktat(
-    private val ctx: Context, private val dauerhaft: Boolean,
+    ctx: Context, private val dauerhaft: Boolean,
     private val teil: (String) -> Unit, private val satz: (String) -> Unit, private val fertig: (String?) -> Unit,
 ) {
     @Volatile private var laeuft = true
     @Volatile private var abgebrochen = false
+    private val ctx = ctx.applicationContext
 
     init {
         Mikro.leihe()
         Thread({
-            var fehler: String? = null
+            var fehler: String? = null; val genau = Genau.oeffne(this.ctx); val schreiber = java.util.concurrent.Executors.newSingleThreadExecutor()
+            fun gib(schnell: String, ton: List<FloatArray>) = schreiber.execute {
+                if (abgebrochen) return@execute
+                val t = genau?.let { g -> runCatching { g.verstehe(ton) }.onFailure { android.util.Log.e("SimpleAgent", "Genaues Diktat", it) }.getOrNull() }?.ifBlank { null } ?: schnell
+                Diktattext.wandle(t).takeIf { it.isNotEmpty() && !abgebrochen }?.let(satz)
+            }
             try {
-                val r = Hoeren.erkenner(ctx)
-                Mikrofon(ctx).use { m -> Satz(r).use { s ->
-                    var alt = ""; var stille = 0
+                // Erst das Mikrofon: Was während des Ladens gesagt wird, wartet im Puffer und geht nicht verloren.
+                Mikrofon(this.ctx).use { m -> genau?.lade(); Satz(Hoeren.erkenner(this.ctx)).use { s ->
+                    var alt = ""; var stille = 0; val ton = ArrayList<FloatArray>()
                     while (laeuft) {
                         val a = m.lies() ?: throw IllegalStateException("Mikrofon unterbrochen")
-                        val t = s.fuettere(a)
+                        ton += a; val t = s.fuettere(a)
+                        // Ohne Worte nur den Anlauf behalten.
+                        if (t == null && s.bisher.isEmpty() && ton.size > 40) ton.removeAt(0)
                         if (t != null) {
-                            if (t.isNotEmpty()) { satz(t); stille = 0; if (!dauerhaft) return@use } else if (++stille >= 3) return@use
-                            alt = ""
+                            // Beim Diktieren darf man nachdenken, erst nach einer halben Minute Stille ist Schluss.
+                            if (t.isNotEmpty()) { gib(t, ton.toList()); stille = 0; if (!dauerhaft) return@use } else if (++stille >= if (dauerhaft) 12 else 3) return@use
+                            alt = ""; ton.clear()
                         } else if (s.bisher != alt) { alt = s.bisher; teil(alt) }
                     }
-                    if (!abgebrochen) s.ende().takeIf { it.isNotEmpty() }?.let(satz)
+                    if (!abgebrochen) s.ende().takeIf { it.isNotEmpty() }?.let { gib(it, ton.toList()) }
                 } }
             } catch (f: Exception) { fehler = f.message ?: "Fehler" } finally { Mikro.zurueck() }
+            schreiber.shutdown(); if (!abgebrochen) schreiber.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)
+            genau?.zurueck()
             if (!abgebrochen) fertig(fehler)
         }, "diktat").start()
     }
 
     fun stopp() { laeuft = false }
     fun abbruch() { abgebrochen = true; laeuft = false }
+}
+
+/** Das genaue Modell (Parakeet). Bleibt nach dem Diktat noch eine Minute geladen, dann gibt es den Speicher frei. */
+class Genau private constructor(private val ctx: Context) {
+    fun lade() { arbeiter.execute { try { erkenner() } catch (f: Throwable) { android.util.Log.e("SimpleAgent", "Genaues Diktat", f) } } }
+
+    private fun erkenner(): OfflineRecognizer = modell ?: Paket.DIKTAT.ordner(ctx).path.let { o ->
+        // ort.config und die ausgelagerten Gewichte senken den Arbeitsspeicher auf etwa ein Drittel.
+        OfflineRecognizer(null, OfflineRecognizerConfig(featConfig = FeatureConfig(Hoeren.RATE, 80, 0f), modelConfig = OfflineModelConfig(
+            transducer = OfflineTransducerModelConfig("$o/encoder.int8.onnx", "$o/decoder.int8.onnx", "$o/joiner.int8.onnx"),
+            tokens = "$o/tokens.txt", numThreads = 4, modelType = "nemo_transducer", provider = "cpu:$o/ort.config")))
+    }.also { modell = it }
+
+    fun verstehe(ton: List<FloatArray>): String = arbeiter.submit<String> {
+        val a = laut(ton); val r = erkenner(); val s = r.createStream()
+        try { s.acceptWaveform(a, Hoeren.RATE); r.decode(s); r.getResult(s).text.trim() } finally { s.release() }
+    }.get()
+
+    fun zurueck() { val n = nutzung.incrementAndGet(); arbeiter.schedule({ if (nutzung.get() == n) { modell?.release(); modell = null } }, 60, java.util.concurrent.TimeUnit.SECONDS) }
+
+    companion object {
+        private val arbeiter = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+        private val nutzung = java.util.concurrent.atomic.AtomicInteger()
+        private var modell: OfflineRecognizer? = null
+        fun oeffne(ctx: Context) = if (Assistent.e.diktatGenau && Paket.DIKTAT.da(ctx)) Genau(ctx).also { nutzung.incrementAndGet() } else null
+        fun vergiss() { arbeiter.execute { modell?.release(); modell = null } }
+        /** Leise Aufnahmen versteht das Modell schlecht. */
+        fun laut(ton: List<FloatArray>): FloatArray {
+            val a = FloatArray(ton.sumOf { it.size }); var i = 0; ton.forEach { it.copyInto(a, i); i += it.size }
+            val h = a.maxOfOrNull { kotlin.math.abs(it) } ?: 0f
+            if (h in .002f..<.4f) { val g = minOf(.6f / h, 20f); for (k in a.indices) a[k] *= g }
+            return a
+        }
+    }
 }
 
 /** Der Assistent hört nicht mit, solange diktiert wird. */

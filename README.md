@@ -59,7 +59,7 @@ Was auch immer ein Modell vorschlägt, die Freigabe prüft an einer einzigen Ste
 
 ## Weckwort
 
-Voreingestellt ist „Computer“. Dafür, und für ein einzelnes „Nein“, ist ein kleines selbst trainiertes Modell eingebaut
+Voreingestellt ist „Computer“, jedes andere Wort geht auch und gilt sofort. Dafür, und für ein einzelnes „Nein“, ist ein kleines selbst trainiertes Modell eingebaut
 (`tools/weckwort_training`). Du kannst ein anderes Wort eintippen oder unter **KI → Weckwort** eine Datei auswählen:
 
 - openWakeWord und LiveKit: `.onnx` oder `.tflite`
@@ -113,7 +113,7 @@ Auf GitHub baut jeder Push auf den Hauptzweig ein Release. Steht in der Datei `K
 ## Fremde Bestandteile
 
 llama.cpp (MIT), sherpa-onnx (Apache 2.0), ONNX Runtime (MIT), espeak-ng (GPL 3), openWakeWord-Grundmodelle (Apache 2.0),
-Stimme Thorsten (CC0), Schriften Rajdhani und Share Tech Mono (SIL OFL 1.1), Silero VAD (MIT), Qwen3.5 (Apache 2.0), LiteRT (Apache 2.0), pymicro-features (Apache 2.0),
+Stimme Thorsten (CC0), Stimmen Supertonic 3 (MIT und OpenRAIL-M), Diktat Parakeet TDT 0.6B v3 von NVIDIA (CC BY 4.0), Commons Compress (Apache 2.0), Schriften Rajdhani und Share Tech Mono (SIL OFL 1.1), Silero VAD (MIT), Qwen3.5 (Apache 2.0), LiteRT (Apache 2.0), pymicro-features (Apache 2.0),
 Spracherkennung Kroko-ASR ([eigene Lizenz](https://huggingface.co/Banafo/Kroko-ASR)).
 Wetter: Deutscher Wetterdienst über Bright Sky. Ortssuche: © OpenStreetMap-Mitwirkende (ODbL).
 Wegen espeak-ng gilt für die fertige APK die GPL 3.

@@ -64,12 +64,14 @@ class Erkenner(ein: InputStream) {
         val t = Regeln.glatt(satz)
         // "Schreib Tom, ich bin in zehn Minuten da" ist eine Nachricht und kein Timer.
         if (nachricht.containsMatchIn(t) && !t.contains("kalender")) return null
+        // „Das Licht ist schön heute“ erzählt etwas und will nichts.
+        if (klasse.substringBefore(':') in setOf("lampe", "musik", "lautstaerke") && erzaehlt.containsMatchIn(t)) return null
         val aktion = klasse.substringBefore(':'); val wert = klasse.substringAfter(':', "")
         return when (aktion) {
             "timer" -> if (Zeit.dauer(t) == null) null else Befehl(aktion, zeit = t,
                 text = Regex("\\b(?:für|an) (?:die|den|das) ([a-zäöüß]+)").find(t)?.groupValues?.get(1).orEmpty())
             "wecker" -> if (Zeit.uhrzeit(t) == null) null else Befehl(aktion, zeit = t)
-            "termin_neu" -> Zeit.titel(t).let { if (it.isEmpty() || Zeit.zeitpunkt(t, java.time.LocalDateTime.now()) == null) null else Befehl(aktion, t, it) }
+            "termin_neu" -> Zeit.titel(t).removePrefix("beim ").let { if (it.isEmpty() || Zeit.zeitpunkt(t, java.time.LocalDateTime.now()) == null) null else Befehl(aktion, t, it) }
             "termine_lesen" -> Befehl(aktion, zeit = t)
             "app_oeffnen" -> app(t)?.let { Befehl(aktion, text = it) }
             "navigation" -> Regex("\\b(?:nach|zur|zum|zu) (.+?)(?: (?:fahren|gehen|navigieren|laufen))?$").find(t)?.let { Befehl(aktion, text = it.groupValues[1]) }
@@ -89,6 +91,7 @@ class Erkenner(ein: InputStream) {
     companion object {
         const val GRENZE = 0.6f
         private val nachricht = Regex("^(?:schreib|schreibe|schick|schicke|sag|sage|antworte|richte) (?!mir |mich |in |das |es |bescheid)[a-zäöüß]+ .*\\b(?:ich|dass|wir|er|sie|bin|komme)\\b")
+        private val erzaehlt = Regex("^(?:(?:ich|er|sie|wir) (?:hab|habe|hat|haben|war|waren|bin)\\b|(?:das licht|die musik|das lied|die lampe) (?:ist|war|hat) (?!(?:viel |ein bisschen |etwas )?(?:zu |noch )?(?:an|aus|laut|leise|dunkel)\\b)|(?:wer|wann|warum) )")
         private val vorn = ("öffne öffnet starte startet start mach macht mache mir geh auf in zeig zeige ich möchte will brauche zu zur wechsel wechsle " +
             "ruf bring mich spring die der den das app").split(" ").toSet()
         private val hinten = "öffnen starten aufmachen auf app an".split(" ").toSet()

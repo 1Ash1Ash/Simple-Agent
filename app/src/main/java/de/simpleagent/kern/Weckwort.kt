@@ -17,6 +17,19 @@ class Weckwort(wort: String) {
     }
 
     companion object {
+        /** Nimmt jeden Ruf am Anfang weg, auch doppelte: „Computer, Computer, stopp“ wird „stopp“. */
+        fun ohne(text: String, rufe: Collection<String>): String {
+            val w = rufe.filter { it.isNotBlank() }.map(::Weckwort); var t = text.trim()
+            while (true) t = w.firstNotNullOfOrNull { it.nachWeckwort(t) } ?: return t
+        }
+
+        /**
+         * Was sich aus [saetze] als Vorschlag lohnt: mindestens zweimal gesagt, das Häufigste zuerst. Ohne Weckwort, denn das kann sich ändern,
+         * und ohne bloße Antworten wie „stopp“ oder „ja“.
+         */
+        fun vorschlaege(saetze: List<String>, rufe: Collection<String>): List<String> = saetze.map { ohne(it, rufe) }
+            .filter { it.length in 3..32 && Gehirn.jaNein(it).let { j -> j == null || it.trim().split(' ').size > 2 } }.map { it.replaceFirstChar { c -> c.uppercase() } }
+            .groupBy { it.lowercase().trim('.', '?', '!', ' ') }.values.filter { it.size >= 2 }.sortedByDescending { it.size }.map { it[0] }
         private val ANREDE = setOf("hey", "hei", "hallo", "ok", "okay", "he", "hi", "du", "ey", "ja").map(::klar).toSet()
         private fun klar(w: String) = w.lowercase().filter { it.isLetterOrDigit() }.replace("k", "c")
         private fun zerlege(s: String) = s.trim().split(Regex("\\s+")).map { klar(it) }.filter { it.isNotEmpty() }
