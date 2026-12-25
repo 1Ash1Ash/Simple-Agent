@@ -77,6 +77,12 @@ class Dienst : Service() {
             var stumm = false; var takt = 0; var umsteigen = 0; var zweifel = false; var fast = 0f
             var ohneRuf = false // Das offene Ohr folgt auf eine andere Frage, nicht auf das Weckwort.
 
+            val strom = getSystemService(PowerManager::class.java)
+            fun melde(t: String?) = getSystemService(android.app.NotificationManager::class.java).notify(1, hinweis(t))
+            /** Bildschirm aus und so eingestellt. Ein laufender Befehl und eine offene Rückfrage gehen noch zu Ende. */
+            fun schlaeft() = !Assistent.e.hoertDunkel && !strom.isInteractive && !einmal && !ruf && gerufenBis == 0L && !satz.gerufen &&
+                !Assistent.wartetAufJa && !Assistent.beschaeftigt && !Assistent.nachhaken && !Assistent.weiter
+
             fun ruhig() { vad.reset(); vad.clear(); vorlauf.clear(); if (aktiv) satz.ende(); aktiv = false; m?.vergiss(); nein = 0f }
             fun gerufen() { gerufenBis = System.currentTimeMillis() + 7000; ohneRuf = false; zweifel = false; Assistent.zweifel = false; Assistent.ohr = true; Assistent.piep(); Assistent.bereite(); Obenauf.zeige() }
             fun naechste() { gerufenBis = System.currentTimeMillis() + NAECHSTE; ohneRuf = true; Assistent.ohr = true }
@@ -115,12 +121,19 @@ class Dienst : Service() {
 
             while (an) {
                 if (Mikro.verliehen) { mik?.close(); mik = null; if (!taub) { taub = true; ruhig() }; Thread.sleep(150); continue }
+                if (takt % 10 == 0 && schlaeft()) {
+                    // Mikrofon wirklich zu, und das Handy darf schlafen.
+                    mik?.close(); mik = null; ruhig(); melde("Pausiert, solange der Bildschirm aus ist"); wach?.release()
+                    while (an && schlaeft()) Thread.sleep(200)
+                    if (!an) break
+                    wach?.acquire(); stumm = false; melde(null)
+                }
                 val a = (mik ?: Mikrofon(this).also { mik = it }).lies()
                 if (a == null) { mik?.close(); mik = null; if (++fehler > 20) throw IllegalStateException("Mikrofon verloren"); Thread.sleep(500); continue }
                 fehler = 0
                 if (++takt % 60 == 0 && mik?.stumm != stumm) {
                     stumm = !stumm
-                    getSystemService(android.app.NotificationManager::class.java).notify(1, hinweis(if (stumm) "Pausiert: Eine andere App benutzt das Mikrofon" else null))
+                    melde(if (stumm) "Pausiert: Eine andere App benutzt das Mikrofon" else null)
                 }
                 // Zweimal nacheinander gleich, damit ein kurzer Ton in einer anderen App nicht hin und her schaltet.
                 if (takt % 45 == 0 && !aktiv && gerufenBis == 0L && !Assistent.wartetAufJa && !Assistent.beschaeftigt) {
@@ -180,7 +193,7 @@ class Dienst : Service() {
             android.util.Log.e("SimpleAgent", "Zuhören", f)
             if (an) Assistent.fehler("Zuhören beendet: ${f.message}")
             stopSelf()
-        } finally { mik?.close(); modell?.close(); zu.forEach { it() } }
+        } finally { mik?.close(); modell?.close(); zu.forEach { it() }; wach?.release() }
     }
 
     /** Leises Sprechen soll schon sichtbar ausschlagen, darum Dezibel: -50 bis -12. */

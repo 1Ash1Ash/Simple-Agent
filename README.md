@@ -67,6 +67,8 @@ Voreingestellt ist „Computer“. Dafür, und für ein einzelnes „Nein“, is
 
 Picovoice (`.ppn`) und Snowboy (`.pmdl`, `.umdl`) gehen nicht, diese Formate sind verschlossen.
 
+Mit **System → Bei ausgeschaltetem Bildschirm zuhören** bestimmst du, ob das Mikrofon auch dann an bleibt.
+
 Klingt „Computer“ undeutlich, etwa bei Lärm, erscheint „Meintest du mich?“. Dann zählen nur Befehle, die ohne KI eindeutig sind.
 
 Ein verbundenes Headset wird automatisch benutzt (**System → Mikrofon**). Über Bluetooth nur, solange keine Musik läuft, sonst klänge sie wie am Telefon.

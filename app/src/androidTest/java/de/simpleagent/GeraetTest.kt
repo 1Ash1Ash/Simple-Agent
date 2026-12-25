@@ -74,6 +74,13 @@ class GeraetTest {
         assertTrue("Fenster fehlt", shell("dumpsys window windows").contains(Regex("APPLICATION_OVERLAY")))
         assertTrue("Stimme hört nicht auf", warte(40) { !Assistent.beschaeftigt })
         assertTrue(Dienst.laeuft)
+        try {
+            shell("input keyevent KEYCODE_SLEEP"); Thread.sleep(8_000); assertTrue("Hört trotz Voreinstellung bei dunklem Bildschirm nicht", Mikrofone.jetzt != null)
+            Assistent.e.hoertDunkel = false
+            assertTrue("Mikrofon noch an, obwohl der Bildschirm aus ist", warte(20) { Mikrofone.jetzt == null })
+            shell("input keyevent KEYCODE_WAKEUP")
+            assertTrue("Mikrofon bleibt nach dem Einschalten aus: ${fehler()}", warte(20) { Mikrofone.jetzt != null }); Thread.sleep(3_000); assertTrue(fehler(), Dienst.laeuft && Mikrofone.jetzt != null)
+        } finally { Assistent.e.hoertDunkel = true; shell("input keyevent KEYCODE_WAKEUP") }
         ctx.startService(Intent(ctx, Dienst::class.java).setAction(Dienst.STOPP)); assertTrue(warte(20) { !Dienst.laeuft && Mikrofone.jetzt == null })
     }
 

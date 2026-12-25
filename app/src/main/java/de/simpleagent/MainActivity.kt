@@ -589,6 +589,10 @@ internal fun java.io.InputStream.readNBytes_(max: Int): ByteArray {
         T("Gefunden: " + Mikrofone.alle(ctx).joinToString().ifEmpty { "Handy" }, Cyan, 14, Modifier.padding(top = 10.dp), mono = true)
         Mikrofone.jetzt?.let { T("Hört gerade: $it", Gelb, 14, Modifier.padding(top = 4.dp), mono = true) }
     }
+    Karte {
+        var d by remember { mutableStateOf(e.hoertDunkel) }
+        Schalter(d, "Bei ausgeschaltetem Bildschirm zuhören", "Aus: Das Mikrofon geht mit dem Bildschirm aus und wieder an. Das spart Akku.") { d = it; e.hoertDunkel = it }
+    }
     Titel("Nachrichten")
     VorleseKarte { oeffne(it) }
     Titel("Schnell rufen")

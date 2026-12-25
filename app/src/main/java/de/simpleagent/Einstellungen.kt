@@ -94,6 +94,11 @@ class Einstellungen(ctx: Context) {
         get() = Sprechweise.entries.find { it.name == p.getString("sprechweise", null) } ?: Sprechweise.ALLES
         set(v) = p.edit { putString("sprechweise", v.name) }
     /** Kurzer Ton anstelle einer nicht gesprochenen Antwort. */
+    /** Auch bei ausgeschaltetem Bildschirm auf das Weckwort hören. */
+    var hoertDunkel: Boolean
+        get() = p.getBoolean("hoert_dunkel", true)
+        set(v) = p.edit { putBoolean("hoert_dunkel", v) }
+
     var antwortton: Boolean
         get() = p.getBoolean("antwortton", true)
         set(v) = p.edit { putBoolean("antwortton", v) }
@@ -174,5 +179,5 @@ class Einstellungen(ctx: Context) {
         }.generateKey()
     }
 
-    private companion object { const val ART = "AES/GCM/NoPadding"; val WAHRHEIT = setOf("updates_suchen", "hintereinander", "einblenden", "antwortton", "beta", "sofort_vorlesen") }
+    private companion object { const val ART = "AES/GCM/NoPadding"; val WAHRHEIT = setOf("updates_suchen", "hintereinander", "einblenden", "antwortton", "beta", "sofort_vorlesen", "hoert_dunkel") }
 }
