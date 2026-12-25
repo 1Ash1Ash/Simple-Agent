@@ -47,6 +47,8 @@ object Sofort {
         m("danke(?: schön| dir)?|vielen dank|dankeschön")?.let { return "Gerne." }
         // Nicht über glatt(): das streicht "mal", und saeubern() trennt "3,5".
         val r = Zeit.saeubern(satz.replace(Regex("(\\d),(\\d)"), "$1 komma $2"))
+            // „siebzehnmal sechs“ schreibt die Spracherkennung gern zusammen.
+            .replace(Regex("(?<=\\p{L}{2})mal (?=[\\p{L}\\d]+$)"), " mal ")
             .replace(Regex("^(?:kannst du |sag mir )?(?:bitte )?(?:was (?:ist|sind|ergibt|macht)|wie ?viel (?:ist|sind|ergibt|macht)|rechne(?: mal| bitte| doch)*(?: aus)?|berechne|und) "), "")
         return Rechnen.rechne(r)
     }

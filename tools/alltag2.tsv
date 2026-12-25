@@ -135,3 +135,17 @@ Wie viele Einwohner hat Köln	hilfe
 Ich war gestern in Hamburg	hilfe
 Das Licht ist schön heute	hilfe
 Kannst du singen	hilfe
+Dreh die Musik auf	lautstaerke		lauter
+Dreh auf	lautstaerke		lauter
+Mach den Wecker für morgen aus	wecker_aus
+Um wie viel Uhr klingelt der Wecker	wecker_zeigen
+Ist morgen was los	termine_lesen
+Ich möchte Mama anrufen	anrufen	mama
+Wähle die Nummer von Papa	anrufen	papa
+Schick Oma eine SMS alles Gute zum Geburtstag	nachricht	alles gute zum geburtstag	oma
+Was brauchen wir noch vom Einkaufen	liste_lesen		einkaufsliste
+Nim Butter von der Einkaufsliste	liste_weg	butter	einkaufsliste
+Was ist siebzehnmal sechs	sofort
+Ich möchte später Mama anrufen	hilfe
+Dreh den Fernseher auf	hilfe
+Was brauchen wir noch zum Glücklichsein	hilfe

@@ -30,7 +30,7 @@ object Regeln {
         m("(?:$mach(?:die |den )?(?:lautstärke|ton) (?:(?:auf|zu) )?(?:maximum|max|voll|ganz laut|ganz hoch)|volle lautstärke|maximale lautstärke|$mach(?:ganz|voll) laut)")?.let { return Befehl("lautstaerke", wert = "100") }
         m("halbe lautstärke|$mach(?:die |den )?(?:lautstärke|ton) (?:auf )?(?:die )?(?:hälfte|halb)")?.let { return Befehl("lautstaerke", wert = "50") }
         m("$mach(?:die |den )?(?:lautstärke|ton|musik)(?: (?:etwas|ein bisschen|bisschen|ein wenig))? (hoch|rauf|höher|lauter|runter|niedriger|leiser)")?.let { return Befehl("lautstaerke", wert = if (it[1] in setOf("runter", "niedriger", "leiser")) "leiser" else "lauter") }
-        m("$mach(?:die )?musik laut")?.let { return Befehl("lautstaerke", wert = "lauter") }
+        m("$mach(?:die )?musik laut|(?:dreh|drehe) (?:(?:die |den )?(?:musik|ton|lautstärke) )?(?:richtig |mehr |voll )?auf")?.let { return Befehl("lautstaerke", wert = "lauter") }
         m("(?:$mach(?:etwas |ein bisschen |die musik |musik |den ton )?)leise")?.let { return Befehl("lautstaerke", wert = "leiser") }
         m("stopp|stop|halt|pause|$mach(?:eine )?pause|(?:hör|höre) auf(?: zu spielen)?")?.let { return Befehl("musik", wert = "pause") }
         m("(?:spiel|spiele|mach|mache)(?: mir)? (?:irgendwas|irgendetwas|etwas|was)(?: an| ab)?|musik (?:anmachen|einschalten|spielen)|(?:schalt|schalte) (?:die )?musik (?:an|ein)")?.let { return Befehl("musik", wert = "start") }
@@ -52,6 +52,8 @@ object Regeln {
             ?.let { g -> return Befehl(g.drop(1).first { it.isNotEmpty() } + "_aus") }
         m("wie (?:lange|viel zeit) (?:läuft|geht|hat|ist|bleibt)?.*\\b(timer)\\b.*")?.let { if (!Regex("funktioniert").containsMatchIn(t)) return Befehl("timer_zeigen") }
         m("(?:welche wecker|habe ich (?:einen |noch einen )?wecker|hab ich (?:einen )?wecker|ist (?:ein|der|mein) wecker|sind wecker)(?: (?:sind|habe ich|hab ich|sind noch))?(?: noch)?(?: (?:an|gestellt|aktiv|eingestellt))?")?.let { return Befehl("wecker_zeigen") }
+        m("(?:(?:mach|mache|schalt|schalte|stell|stelle) )(?:den |meinen )?wecker (?:für|von) (?:morgen|heute)(?: früh)? (?:aus|ab)")?.let { return Befehl("wecker_aus") }
+        m("(?:um|in) wie ?viel uhr (?:klingelt|geht|ist) (?:der|mein) (?:nächster? )?wecker(?: los| gestellt)?")?.let { return Befehl("wecker_zeigen") }
         m("(?:zeig|zeige)(?: mir)? (?:den |die |meine |meinen |alle )?(wecker|timer)|(?:welche|wann (?:ist|geht|klingelt)) (?:der |mein |meine )?(wecker)(?: habe ich| sind an| gestellt| ist gestellt)?")
             ?.let { g -> return Befehl(g[1].ifEmpty { g[2] } + "_zeigen") }
 
@@ -79,7 +81,7 @@ object Regeln {
         }
         m("was steht (.+) an|(?:was für|welche) termine (?:habe|hab) ich (.+)|(?:habe|hab) ich (.+) termine|was (?:habe|hab) ich (.+) vor")
             ?.let { g -> return Befehl("termine_lesen", zeit = g.drop(1).first { it.isNotEmpty() }) }
-        m("was (?:liegt|steht)(?: (.+?))? (?:an|im kalender)|was (?:ist|geht)(?: (.+?))? (?:geplant|los)|(?:habe|hab) ich(?: (.+?))? (?:was|etwas|irgendwas) vor|(?:gibt es|gibts|habe ich|hab ich)(?: (.+?))? (?:termine|einen termin)|(?:hab|habe) ich (.+) frei|(?:lies|lese|zeig|zeige)(?: mir)? (?:den |meinen )?kalender(?: (?!vor$)(.+?))?(?: vor)?|(?:meine )?termine (.+)")
+        m("ist (.+?) (?:was|etwas|irgendwas) (?:los|geplant)|was (?:liegt|steht)(?: (.+?))? (?:an|im kalender)|was (?:ist|geht)(?: (.+?))? (?:geplant|los)|(?:habe|hab) ich(?: (.+?))? (?:was|etwas|irgendwas) vor|(?:gibt es|gibts|habe ich|hab ich)(?: (.+?))? (?:termine|einen termin)|(?:hab|habe) ich (.+) frei|(?:lies|lese|zeig|zeige)(?: mir)? (?:den |meinen )?kalender(?: (?!vor$)(.+?))?(?: vor)?|(?:meine )?termine (.+)")
             ?.let { g -> val w = g.drop(1).firstOrNull { it.isNotEmpty() } ?: "heute"; if (Zeit.nurTag(w, java.time.LocalDate.now()) != null || "woche" in w || w in setOf("heute noch", "so", "alles", "noch")) return Befehl("termine_lesen", zeit = if (w in setOf("so", "alles", "noch")) "heute" else w) }
         m("(?:(?:starte?|öffne) )?(?:die |eine )?(?:navigiere|navigier|bring|fahr|fahre|führ|führe|route|navigation|navi|ich (?:will|möchte|muss))(?: mich)? (?:nach|zur|zum|zu) (.+?)(?: (?:fahren|navigieren|laufen|gehen))?")
             ?.let { g -> if (!t.startsWith("ich ") || Regex(" (?:fahren|navigieren|laufen)$").containsMatchIn(t)) return Befehl("navigation", text = g[1]) }
@@ -87,7 +89,7 @@ object Regeln {
             ?.let { g -> return Befehl("navigation", text = g.drop(1).first { it.isNotEmpty() }) }
         m("(?:ruf|rufe) (?:doch |jetzt |schnell )?(.+?) an|((?!(?:wenn|als|ob|weil|er|sie|man|erinner|termin|neue|trag|merk|schreib|stell|setz|wann|wie|was|warum|wer|soll|muss|ich|morgen|heute|kannst))\\S+(?: \\S+){0,2}) anrufen|(?:wähle|wähl) (?:die nummer )?([0-9 +/-]{3,})")?.let { g ->
             return Befehl("anrufen", text = g.drop(1).first { it.isNotEmpty() }.removePrefix("bei ").replace(Regex("^(?:den|die|das|der) "), "").replace(Regex(" (?:auf dem|am) (?:handy|telefon)$| (?:mobil|zu hause|zuhause)$"), "")) }
-        m("(?:telefonier|telefoniere) mit (.+)|verbinde mich mit (.+)")?.let { g -> return Befehl("anrufen", text = g.drop(1).first { it.isNotEmpty() }) }
+        m("ich (?:will|möchte) (?:gerne |jetzt )?((?!(?:heute|morgen|später|nicht|nie|noch|niemand|jemand|dich|ihn|sie|euch)\\w*\\b)\\S+(?: \\S+)?) anrufen|(?:wähle|wähl) (?:die )?nummer (?:von|vom) (?:der |dem )?(.+)|(?:telefonier|telefoniere) mit (.+)|verbinde mich mit (.+)")?.let { g -> return Befehl("anrufen", text = g.drop(1).first { it.isNotEmpty() }) }
         m("(?:was gibt es|was gibts|gibt es (?:was|etwas)|gibts was) neues(?: auf | bei | in )(?:whatsapp|telegram|signal|instagram|den nachrichten)")?.let { return Befehl("nachrichten_lesen") }
         m("(?:lies|lese|sag)(?: mir)? (?:bitte )?(?:die |meine |alle )?(?:neuen |neueste[nr]? |letzten? )?(?:nachricht(?:en)?|benachrichtigung(?:en)?|mitteilung(?:en)?)(?: vor)?|(?:habe|hab|gibt es|gibts|sind) (?:ich )?(?:neue |irgendwelche )(?:nachrichten|benachrichtigungen|mitteilungen)(?: da| bekommen)?|wer hat (?:mir )?geschrieben")
             ?.let { return Befehl("nachrichten_lesen") }
@@ -109,7 +111,9 @@ object Regeln {
     private fun nachricht(t: String): Befehl? {
         val g = Regex("^(?:schreib|schreibe|schick|schicke|sende|sag|sage) (?:(?:eine |ne )?$KANAL )?(?:an )?((?:(?!dass\\b)\\S+ ){1,3}?)(?:(?:eine |ne |per |über |auf )?$KANAL )?(dass .+|(?:mit dem text|folgendes|den text) .+)$").find(t)?.groupValues
             // „Schreib Tom ich bin gleich da“: ohne „dass“ nur bei einem einzelnen Namen, sonst ist unklar, wo er endet.
-            ?: Regex("^(?:schreib|schreibe|schick|schicke|sende) (?:(?:eine |ne )?$KANAL )?(?:an )?(\\S+ )(?:(?:eine |ne |per |über |auf )?$KANAL )?((?:ich|wir|bin|sind|komme|kommst|bist|hast|kannst) .+)$").find(t)?.groupValues ?: return null
+            ?: Regex("^(?:schreib|schreibe|schick|schicke|sende) (?:(?:eine |ne )?$KANAL )?(?:an )?(\\S+ )(?:(?:eine |ne |per |über |auf )?$KANAL )?((?:ich|wir|bin|sind|komme|kommst|bist|hast|kannst) .+)$").find(t)?.groupValues
+            // „Schick Oma eine SMS alles Gute“: Nach dem Wort „SMS“ kommt nur noch der Text.
+            ?: Regex("^(?:schreib|schreibe|schick|schicke|sende) (\\S+ )(?:eine |ne |per |über |auf )?$KANAL ((?!(?:an|von|vom|über|mit|auf|per|ob|dass|wegen|nachricht)\\b)\\S+ .+)$").find(t)?.groupValues ?: return null
         val wer = g[1].trim(); if (wer in setOf("mir", "dir", "ihm", "ihr", "mal", "uns", "es", "auf", "eine", "das", "was", "meine", "deine", "ihnen", "ihm")) return null
         return Befehl("nachricht", text = g[2].replace(Regex("^(?:mit dem text|folgendes|den text) "), ""), wert = wer + if ("whats" in t.substringBefore(g[2])) "|whatsapp" else "")
     }
@@ -121,8 +125,8 @@ object Regeln {
         val die = "(?:die |der |den |dem |das |meine |meiner |meinen |unsere |unserer )?"
         m("(?:leere|lösche?|lösch) $die$LISTE(?: komplett| ganz)?|(?:mach )?$die$LISTE (?:leer(?:en?)?|löschen)")?.let { g -> return Befehl("liste_leeren", wert = Merker.liste(g[1].ifEmpty { g[2] })) }
         m("(?:streich|streiche|lösch|lösche|entferne|nimm) (.+?) (?:von|aus) $die$LISTE(?: runter| weg)?")?.let { g -> return Befehl("liste_weg", text = g[1], wert = Merker.liste(g[2])) }
-        m("(?:was steht (?:alles |noch )?|was (?:ist|haben wir|habe ich|hab ich) (?:alles |noch )?)(?:auf|in) $die$LISTE(?: drauf)?|(?:lies|zeig|zeige|sag)(?: mir)? $die$LISTE(?: vor)?|was (?:muss|müssen|soll) (?:ich|wir) (?:noch )?(einkaufen|kaufen)")
-            ?.let { g -> return Befehl("liste_lesen", wert = Merker.liste(g[1].ifEmpty { g[2] })) }
+        m("(?:was steht (?:alles |noch )?|was (?:ist|haben wir|habe ich|hab ich) (?:alles |noch )?)(?:auf|in) $die$LISTE(?: drauf)?|(?:lies|zeig|zeige|sag)(?: mir)? $die$LISTE(?: vor)?|was (?:muss|müssen|soll) (?:ich|wir) (?:noch )?(einkaufen|kaufen)|was brauchen wir (?:noch|alles)(?: alles)?(?: (vom|beim|zum) einkaufen| aus dem supermarkt)?")
+            ?.let { g -> return Befehl("liste_lesen", wert = Merker.liste(g[1].ifEmpty { g[2] }.ifEmpty { "einkaufsliste" })) }
         m("(?:(?:wir brauchen noch|ich brauche noch|setz|setze|schreib|schreibe|pack|packe|tu|füg|füge|nimm|mach|notier|notiere)(?: mir)? )?(.+?) (?:auf|zu|zur|in) $die$LISTE(?: hinzu| dazu| drauf| setzen| schreiben| packen)?")
             ?.let { g -> if (!Regex("\\b(?:was|wie|steht|öffne|geh|suche?)\\b").containsMatchIn(g[1])) return Befehl("liste_dazu", text = g[1], wert = Merker.liste(g[2])) }
         m("(?:wir brauchen|ich brauche) noch (.+?)(?: (?:auf|zu|zur) $die$LISTE)?")?.let { g ->

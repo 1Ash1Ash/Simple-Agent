@@ -8,7 +8,7 @@ internal object Verhoert {
         "^starte? " to "starte ", "^zeich(?:en)?(?= (?:mir|meine|die|den|alle))" to "zeig", "^(?:hof|rufe?|huf|ruft)(?= \\S+(?: \\S+)? an$)" to "ruf", "^(?:merkt ihr|merkte|merk ihr|merkt dir|merk die)(?= )" to "merk dir",
         "^(?:dies|liess?|ließ)(?= (?:mir )?(?:die |meine )?(?:neuen )?nachrichten)" to "lies", "^machen (?=foto|bild|selfie)" to "mach ein ", "^man (?=klingelt|ist mein|geht mein)" to "wann ",
         // Verschluckte Lücken
-        "^(lösch|streich)(?!t\\b|e\\b|en\\b|et\\b|hölzer)(\\p{L}{3,}) (?=von |aus )" to "$1 $2 ", "^spielde " to "spiel die ", "^spiel(?!t|e|en|er|zeug|zeit|platz|stand|film|brett|regel|feld)(\\p{L}{4,})(?= )" to "spiel $1",
+        "^(lösch|streich)(?!t\\b|e\\b|en\\b|et\\b|hölzer)(\\p{L}{3,}) (?=von |aus )" to "$1 $2 ", "^nim (?=\\S)" to "nimm ", "^spielde " to "spiel die ", "^spiel(?!t|e|en|er|zeug|zeit|platz|stand|film|brett|regel|feld)(\\p{L}{4,})(?= )" to "spiel $1",
         "^wetter(morgen|heute|übermorgen)$" to "wetter $1", "\\b(hundert|tausend)geteilt\\b" to "$1 geteilt", "\\bplaylist-" to "playlist ", "\\burwecken\\b" to "uhr wecken",
         "\\b(?:thema|themer|teimer|taimer|teamer|teime|team|tima|timmer|teima)(?= (?:auf|für|von|über|aus|ab|an|stellen|stoppen|starten|abbrechen|\\S+ (?:minuten?|sekunden?|stunden?)))(?= (?:aus|ab|an|stellen|stoppen|starten|abbrechen)$|.*\\b(?:minuten?|sekunden?|stunden?)\\b)" to "timer",
         "\\beier ?(?:thema|teimer|team)\\b" to "timer", "(?<=minuten |minute |stunde |stunden )(?:thema|team|teimer)$" to "timer",
