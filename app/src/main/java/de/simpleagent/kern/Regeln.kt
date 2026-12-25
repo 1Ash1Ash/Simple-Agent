@@ -28,6 +28,8 @@ object Regeln {
         m("(?:(?:spiel|spiele|starte|mach|mache) )?(?:die )?musik(?: (?:an|ab|starten|abspielen))?")?.let { return Befehl("musik", wert = "start") }
         m("(?:(?:mach|mache|stopp|stoppe|pausiere|halte) )?(?:die )?musik (?:aus|an halten|anhalten|stopp|pause|stoppen|pausieren)|(?:stopp|stoppe|pausiere) (?:die )?musik")
             ?.let { return Befehl("musik", wert = "pause") }
+        m("(?:(?:mach|mache|spiel|spiele) )?(?:die |das )?(?:musik |lied )?(?:jetzt |wieder )?(?:weiter|weiterspielen|weiter spielen|weitermachen|fortsetzen|weiter abspielen)|weiter (?:mit der musik|gehts|geht es)|(?:setz|setze) die musik fort|(?:mach|mache) (?:die )?musik wieder an")
+            ?.let { return Befehl("musik", wert = "fortsetzen") }
         m("nächstes lied|nächster titel|lied überspringen")?.let { return Befehl("musik", wert = "weiter") }
         m("voriges lied|letztes lied|lied zurück")?.let { return Befehl("musik", wert = "zurück") }
 

@@ -75,7 +75,14 @@ class Aktionen(private val ctx: Context) {
             }
             "lampe" -> { val an = b.wert != "aus"; Plan(z, "Taschenlampe ${if (an) "an" else "aus"}schalten") { lampe(an) } }
             "lautstaerke" -> laut(z, b.wert)
-            "musik" -> if (b.text.isNotBlank() && b.wert in setOf("", "start")) Plan(z, "${gross(b.text)} spielen") { spiele(b.text) } else {
+            "musik" -> if (b.wert == "fortsetzen") {
+                // „Weiter“ heißt: Ist sie aus, wieder an. Läuft sie, das nächste Lied.
+                if (musikLaeuft()) plane(b.copy(wert = "weiter")) else Plan(z, "Musik fortsetzen") {
+                    taste(KeyEvent.KEYCODE_MEDIA_PLAY)
+                    if (!warteAufMusik()) throw Hinweis("Die Musik ist nicht angesprungen. Sag „Musik an“, dann starte ich deine Musik-App.")
+                    "Musik läuft weiter."
+                }
+            } else if (b.text.isNotBlank() && b.wert in setOf("", "start")) Plan(z, "${gross(b.text)} spielen") { spiele(b.text) } else {
                 val (taste, was, danach) = when (b.wert) {
                     "pause" -> Triple(KeyEvent.KEYCODE_MEDIA_PAUSE, "Musik anhalten", "Pause.")
                     "weiter" -> Triple(KeyEvent.KEYCODE_MEDIA_NEXT, "Nächstes Lied spielen", "Nächstes Lied.")
@@ -84,8 +91,7 @@ class Aktionen(private val ctx: Context) {
                 }
                 Plan(z, was) {
                     if (taste == KeyEvent.KEYCODE_MEDIA_PLAY) Assistent.e.app(AppArt.MUSIK)?.let { p -> musikApp(p)?.let { return@Plan it } }
-                    val am = ctx.getSystemService(AudioManager::class.java)
-                    for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) am.dispatchMediaKeyEvent(KeyEvent(a, taste))
+                    taste(taste)
                     danach
                 }
             }
@@ -230,7 +236,27 @@ class Aktionen(private val ctx: Context) {
     private fun gross(t: String) = t.split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
 
     /** Ein bestimmtes Lied. Was gespielt wird, sucht die Musik-App selbst aus. */
+    private fun taste(t: Int) { val am = ctx.getSystemService(AudioManager::class.java); for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) am.dispatchMediaKeyEvent(KeyEvent(a, t)) }
+    /** Nur Musik anderer Apps. Meine eigene Stimme zählt nicht. */
+    private fun musikLaeuft() = ctx.getSystemService(AudioManager::class.java).activePlaybackConfigurations
+        .any { it.audioAttributes.usage in setOf(android.media.AudioAttributes.USAGE_MEDIA, android.media.AudioAttributes.USAGE_UNKNOWN) }
+    private fun warteAufMusik(): Boolean { repeat(20) { if (musikLaeuft()) return true; Thread.sleep(200) }; return false }
+
+    /** Öffnet eine Playlist und sagt ehrlich, wenn die App sie nur zeigt statt abzuspielen. */
+    private fun playlist(adresse: String, name: String): String {
+        val lief = musikLaeuft()
+        starte(Intent(Intent.ACTION_VIEW, Uri.parse(adresse)).apply { if (adresse.startsWith("spotify:")) setPackage(Playlists.SPOTIFY) }, "", if (adresse.startsWith("spotify:")) "Spotify" else "eine passende App")
+        if (!lief && !warteAufMusik()) throw Hinweis("$name ist offen, aber die Musik ist nicht von allein gestartet. Tippe dort auf Abspielen.")
+        return "$name kommt."
+    }
+
     private fun spiele(titel: String): String {
+        Playlists.finde(titel, Assistent.e.playlists)?.let { (n, a) -> return playlist(a, n) }
+        val app = Assistent.e.app(AppArt.MUSIK)
+        if (Playlists.lieblinge(titel) && (app == Playlists.SPOTIFY || app == null) && ctx.packageManager.getLaunchIntentForPackage(Playlists.SPOTIFY) != null) return playlist(Playlists.LIEBLINGE, "Deine Lieblingssongs")
+        Playlists.name(titel)?.let { n -> return starte(Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/playlist").putExtra("android.intent.extra.playlist", n).putExtra(android.app.SearchManager.QUERY, n),
+            "Playlist ${gross(n)} kommt.", "eine Musik-App, die Playlists annimmt,", AppArt.MUSIK) }
         val i = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*").putExtra(android.app.SearchManager.QUERY, titel)
         val name = Assistent.e.app(AppArt.MUSIK)?.let { p -> runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(p, 0)).toString() }.getOrNull()

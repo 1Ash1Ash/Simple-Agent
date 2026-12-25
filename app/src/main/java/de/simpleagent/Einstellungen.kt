@@ -107,6 +107,10 @@ class Einstellungen(ctx: Context) {
         get() = MikrofonWahl.entries.find { it.name == p.getString("mikrofon", null) } ?: MikrofonWahl.AUTO
         set(v) = p.edit { putString("mikrofon", v.name) }
 
+    var playlists: Map<String, String>
+        get() = p.getString("playlists", null)?.let { runCatching { de.simpleagent.kern.Playlists.ausJson(it) }.getOrNull() } ?: emptyMap()
+        set(v) = p.edit { putString("playlists", de.simpleagent.kern.Playlists.zuJson(v)) }
+
     var routinen: List<Routine>
         get() = p.getString("routinen", null)?.let { runCatching { Routine.ausJson(it) }.getOrNull() } ?: emptyList()
         set(v) = p.edit { putString("routinen", Routine.zuJson(v)) }

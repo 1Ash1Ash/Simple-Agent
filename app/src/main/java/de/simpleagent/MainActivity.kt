@@ -403,12 +403,15 @@ private val TAG = java.time.format.DateTimeFormatter.ofPattern("d.M. HH:mm")
             }
         }
     }
+    PlaylistKarten()
     RoutinenKarten()
 }
 
 /** Laufende Downloads überleben den Seitenwechsel. */
 internal object Laden { var stand by mutableStateOf<Float?>(null); var fehler by mutableStateOf<String?>(null); var update by mutableStateOf<Float?>(null)
-    var neu by mutableStateOf<Updater.Neu?>(null) }
+    var neu by mutableStateOf<Updater.Neu?>(null)
+    /** Was beim Update gerade los ist, und das Fenster von Android, falls es noch bestätigt werden muss. */
+    var meldung by mutableStateOf<String?>(null); var bestaetigen by mutableStateOf<Intent?>(null) }
 
 @Composable private fun Balken(p: Float, t: String) {
     T("$t ${(p * 100).toInt()} %", Cyan, 14, Modifier.padding(top = 10.dp), mono = true)
@@ -632,20 +635,22 @@ internal fun java.io.InputStream.readNBytes_(max: Int): ByteArray {
     Karte {
         var info by remember { mutableStateOf(Laden.neu?.let { "Neu: ${it.name}, ${it.groesse / 1_000_000} MB" } ?: "Installiert: Version ${BuildConfig.VERSION_NAME}") }; var sucht by remember { mutableStateOf(false) }
         T(info)
+        Laden.meldung?.let { T(it, Gelb, 15, Modifier.padding(top = 6.dp)) }
         val u = Laden.update; val n = Laden.neu
         when {
             u != null -> Balken(u, "Lade")
             n == null -> Knopf(if (sucht) "Suche …" else "Nach Updates suchen", Modifier.padding(top = 10.dp), Rot, true, !sucht) {
-                sucht = true
-                thread { try { Laden.neu = Updater.suche(); info = Laden.neu?.let { "Neu: ${it.name}, ${it.groesse / 1_000_000} MB" } ?: "Du hast die neueste Version (${BuildConfig.VERSION_NAME})." } catch (_: Exception) { info = "GitHub ist nicht erreichbar." } finally { sucht = false } }
+                sucht = true; Laden.meldung = null
+                thread { try { Laden.neu = Updater.suche(); info = Laden.neu?.let { "Neu: ${it.name}, ${it.groesse / 1_000_000} MB" } ?: "Du hast die neueste Version (${BuildConfig.VERSION_NAME})." } catch (f: Exception) { info = "Die Suche ging nicht: ${f.message}" } finally { sucht = false } }
             }
             !ctx.packageManager.canRequestPackageInstalls() -> {
                 T("Android fragt einmal, ob diese App Updates installieren darf. Danach kommst du hierher zurück.", Grau, 15, Modifier.padding(top = 6.dp))
                 Knopf("Installieren erlauben", Modifier.padding(top = 10.dp), Rot, true) { oeffne(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, paket)) }
             }
             else -> Knopf("Installieren", Modifier.padding(top = 10.dp), Rot, true) {
-                Laden.update = 0f; val a = ctx.applicationContext
-                thread { try { Updater.installiere(a, n) { Laden.update = it } } catch (f: Exception) { info = "Update fehlgeschlagen: ${f.message}" } finally { Laden.update = null } }
+                // Wartet noch ein Fenster von Android, dann nur das wieder zeigen.
+                val offen = Laden.bestaetigen
+                if (offen == null || runCatching { ctx.startActivity(offen) }.isFailure) { Laden.bestaetigen = null; Laden.update = 0f; ctx.startForegroundService(Intent(ctx, UpdateDienst::class.java)) }
             }
         }
         var selbst by remember { mutableStateOf(e.updatesSuchen) }
@@ -653,7 +658,7 @@ internal fun java.io.InputStream.readNBytes_(max: Int): ByteArray {
         Schalter(selbst, "Selbst nachsehen", "Einmal am Tag beim Öffnen der App bei GitHub. Installiert wird nur, wenn du tippst.") { selbst = it; e.updatesSuchen = it }
         var beta by remember { mutableStateOf(e.beta) }
         Schalter(beta, "Beta-Versionen", "Neues früher bekommen, dafür weniger erprobt. Schaltest du das aus, bleibt deine Version, bis eine neuere fertige erscheint.") {
-            beta = it; e.beta = it; e.letzteSuche = 0; Laden.neu = null; info = "Installiert: Version ${BuildConfig.VERSION_NAME}"
+            beta = it; e.beta = it; e.letzteSuche = 0; Laden.neu = null; Laden.meldung = null; Laden.bestaetigen = null; info = "Installiert: Version ${BuildConfig.VERSION_NAME}"
         }
     }
 }

@@ -21,7 +21,7 @@ Vorab-Versionen gibt es über den Schalter **Beta-Versionen** daneben. Ohne ihn 
 | Wecker und Timer | „Timer auf zehn Minuten“, „Weck mich morgen um halb sieben“, „Timer stoppen“, „Zeig meine Wecker“ |
 | Kalender | „Was steht morgen an?“, „Trag Freitag um 15 Uhr Zahnarzt ein“ |
 | Apps und Gerät | „Öffne Spotify“, „Öffne WLAN“, „Taschenlampe an“, „Lauter“, „Nächstes Lied“, „Navigiere nach Köln“ |
-| Musik | „Spiel Bohemian Rhapsody von Queen“, „Spiel was von den Ärzten“, in der App deiner Wahl |
+| Musik | „Spiel Bohemian Rhapsody von Queen“, „Spiel meine Lieblingssongs“ (Spotify), „Spiel Playlist Sommer“ (Link unter **Befehle** eintragen), „Weiter“ |
 | Anrufen und schreiben | „Ruf Mama an“, „Schreib Mama, dass ich später komme“, „Schreib Tom per WhatsApp, dass das Essen fertig ist“. Immer mit Rückfrage; in WhatsApp tippst du selbst auf Senden |
 | Benachrichtigungen | „Lies meine Nachrichten vor“, nur von Apps, die du unter **System** einschaltest |
 | Listen und Gedächtnis | „Setz Milch und Eier auf die Einkaufsliste“, „Merk dir, mein Fahrrad steht im Keller“, „Wo steht mein Fahrrad?“ |

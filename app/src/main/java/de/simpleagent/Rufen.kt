@@ -62,6 +62,12 @@ class NeustartEmpfaenger : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action != Intent.ACTION_BOOT_COMPLETED && i.action != Intent.ACTION_MY_PACKAGE_REPLACED && i.action != Intent.ACTION_TIME_CHANGED && i.action != Intent.ACTION_TIMEZONE_CHANGED) return
         Routinen.stelle(c) // Android vergisst gestellte Zeiten beim Neustart.
+        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            c.cacheDir.listFiles { x -> x.name.startsWith("update") }?.forEach { it.delete() }
+            Updater.melde(c, "Update installiert", "Simple-Agent ${BuildConfig.VERSION_NAME} ist da." + if (Assistent.e.sollHoeren) " Antippen, dann höre ich wieder zu." else "",
+                Intent(c, if (Assistent.e.sollHoeren) Einschalten::class.java else MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
         if (i.action == Intent.ACTION_TIME_CHANGED || i.action == Intent.ACTION_TIMEZONE_CHANGED || !Assistent.e.sollHoeren) return
         c.getSystemService(NotificationManager::class.java).notify(4, Notification.Builder(c, Assistent.KANAL_DIENST).setSmallIcon(R.drawable.ic_mic)
             .setContentTitle("Zuhören ist aus").setContentText("Antippen, dann höre ich wieder auf „${Assistent.e.weckwortDatei ?: Assistent.e.weckwort}“.").setAutoCancel(true)

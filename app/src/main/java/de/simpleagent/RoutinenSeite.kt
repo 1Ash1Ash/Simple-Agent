@@ -38,6 +38,24 @@ private val TAGE = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
     } } }
 }
 
+/** Eigene Playlists: Name und geteilter Link. */
+@Composable internal fun PlaylistKarten() {
+    val e = Assistent.e; var alle by remember { mutableStateOf(e.playlists) }
+    var name by remember { mutableStateOf("") }; var link by remember { mutableStateOf("") }; var fehler by remember { mutableStateOf<String?>(null) }
+    fun setze(m: Map<String, String>) { alle = m; e.playlists = m }
+    Titel("Playlists")
+    Karte {
+        T("Damit „Spiel Playlist Sommer“ genau deine startet: In der Musik-App auf Teilen, Link kopieren, hier einfügen. „Spiel meine Lieblingssongs“ geht bei Spotify ohne Link.", Grau, 15, Modifier.padding(bottom = 8.dp))
+        Feld(name, "Name, z. B. Sommer") { name = it }; Spacer(Modifier.height(8.dp)); Feld(link, "Link zur Playlist") { link = it }
+        fehler?.let { T(it, Rot, 15, Modifier.padding(top = 8.dp)) }
+        Knopf("Speichern", Modifier.padding(top = 10.dp), Rot, true, name.isNotBlank() && link.isNotBlank()) {
+            val a = de.simpleagent.kern.Playlists.adresse(link)
+            if (a == null) fehler = "Das ist kein Link. Er beginnt mit https://" else { fehler = null; setze(alle + (name.trim() to a)); name = ""; link = "" }
+        }
+    }
+    alle.keys.forEach { n -> key(n) { Karte { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, androidx.compose.ui.Alignment.CenterVertically) { T(n, Hell, 18, Modifier.weight(1f), fett = true); Knopf("Löschen", farbe = Rot) { setze(alle - n) } } } } }
+}
+
 /** Welche Apps vorgelesen werden dürfen. */
 @Composable internal fun VorleseKarte(oeffne: (Intent) -> Unit) = Karte {
     val ctx = LocalContext.current; val e = Assistent.e

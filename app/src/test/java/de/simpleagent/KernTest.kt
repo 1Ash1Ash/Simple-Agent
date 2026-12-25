@@ -190,6 +190,18 @@ class GehirnTest {
         assertEquals(0, m.suche("Wo ist mein Auto?").size); assertEquals(0, m.suche("Was ist das?").size)
         assertEquals(m, Merker.ausJson(m.zuJson()))
     }
+    @Test fun musikWeiterUndPlaylists() {
+        for (s in listOf("Weiter", "Musik weiter", "Spiel weiter", "Mach weiter", "Mach die Musik wieder an", "Weiterspielen", "Spiel die Musik weiter")) assertEquals(s, Befehl("musik", wert = "fortsetzen"), Regeln.finde(s))
+        assertEquals("weiter", Regeln.finde("Nächstes Lied")?.wert)
+        for (s in listOf("Spiele Lieblingssongs", "Spiel meine Lieblingssongs", "Spiel meine Lieblingslieder", "Spiel meine Playlist Lieblingssongs", "Spiele Lieblingssongs auf Spotify")) assertTrue(s, Playlists.lieblinge(Regeln.finde(s)!!.text))
+        assertFalse(Playlists.lieblinge("lieblingsmensch von namika"))
+        val m = mapOf("Sommer Hits" to "spotify:playlist:1:play")
+        for (s in listOf("Spiel Playlist Sommerhits", "Spiel meine Sommer Hits Playlist", "Spiel Sommer Hits")) assertEquals(s, "Sommer Hits", Playlists.finde(Regeln.finde(s)!!.text, m)?.first)
+        assertNull(Playlists.finde("sommer", m)); assertEquals("chill", Playlists.name("meine playlist chill")); assertNull(Playlists.name("westerland"))
+        assertEquals("spotify:playlist:37i9dQ:play", Playlists.adresse("https://open.spotify.com/intl-de/playlist/37i9dQ?si=abc")); assertEquals("https://music.youtube.com/playlist?list=1", Playlists.adresse("https://music.youtube.com/playlist?list=1"))
+        assertNull(Playlists.adresse("sommer")); assertEquals(m, Playlists.ausJson(Playlists.zuJson(m)))
+        assertEquals(12, Updater.hoechste("<a href='x/releases/tag/v9'/><a href='x/releases/tag/v12'/>")); assertNull(Updater.hoechste("x"))
+    }
     @Test fun anrufenUndSchreiben() {
         fun r(s: String) = Regeln.finde(s)
         for (s in listOf("Ruf Mama an", "Mama anrufen")) assertEquals(s, Befehl("anrufen", text = "mama"), r(s)?.copy(text = r(s)!!.text.lowercase()))

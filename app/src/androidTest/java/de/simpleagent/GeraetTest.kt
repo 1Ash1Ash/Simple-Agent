@@ -92,4 +92,26 @@ class GeraetTest {
         try { assertTrue("Routine lief nicht: ${Assistent.verlauf.map { it.ich }}", warte(150) { Assistent.verlauf.any { it.ich == "Welcher Tag ist heute?" && it.stand == Eintrag.Stand.FERTIG } }) }
         finally { Assistent.e.routinen = emptyList(); Routinen.stelle(ctx) }
     }
+
+    /** Lädt trotz Abbruch zu Ende und bringt Android dazu, nach der Installation zu fragen. */
+    @Test fun updateLaedtWeiterUndFragt() {
+        val apk = File(ctx.packageCodePath); val anfragen = java.util.concurrent.atomic.AtomicInteger()
+        val server = java.net.ServerSocket(0)
+        val faden = kotlin.concurrent.thread { try { while (true) server.accept().use { s ->
+            var ab = 0L; val e = s.getInputStream().bufferedReader(); while (true) { val z = e.readLine() ?: break; if (z.isEmpty()) break; Regex("(?i)range: bytes=(\\d+)-").find(z)?.let { ab = it.groupValues[1].toLong() } }
+            val halb = anfragen.incrementAndGet() == 1; val o = s.getOutputStream()
+            o.write("HTTP/1.1 ${if (ab > 0) "206 Partial Content" else "200 OK"}\r\nContent-Length: ${apk.length() - ab}\r\nConnection: close\r\n\r\n".toByteArray())
+            apk.inputStream().use { d -> d.skip(ab); val b = ByteArray(1 shl 16); var rest = if (halb) apk.length() / 2 else Long.MAX_VALUE; while (rest > 0) { val k = d.read(b); if (k < 0) break; o.write(b, 0, k); rest -= k } }
+        } } catch (_: java.io.IOException) {} }
+        try {
+            shell("appops set ${ctx.packageName} REQUEST_INSTALL_PACKAGES allow")
+            InstrumentationRegistry.getInstrumentation().startActivitySync(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            Laden.neu = Updater.Neu(99, "Test", "http://127.0.0.1:${server.localPort}/a.apk", apk.length(), null)
+            ctx.startForegroundService(Intent(ctx, UpdateDienst::class.java))
+            assertTrue("Android fragt nicht: ${Laden.meldung}", warte(240) { Laden.bestaetigen != null })
+            assertEquals(2, anfragen.get())
+            assertTrue("Fenster fehlt", warte(20) { "packageinstaller" in shell("dumpsys activity activities").lowercase().lines().filter { "resumedactivity" in it }.joinToString() })
+            shell("input keyevent KEYCODE_BACK"); assertTrue("Abbruch unbemerkt: ${Laden.meldung}", warte(20) { Laden.meldung.orEmpty().contains("abgebrochen") })
+        } finally { server.close(); faden.join(2000); Laden.neu = null; Laden.meldung = null; Laden.bestaetigen = null }
+    }
 }

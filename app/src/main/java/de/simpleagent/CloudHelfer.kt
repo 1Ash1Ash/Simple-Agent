@@ -81,7 +81,7 @@ class CloudHelfer(private val schluessel: String?, private val modell: CloudMode
             app_oeffnen: text = App-Name
             lampe: wert = an oder aus
             lautstaerke: wert = lauter, leiser, stumm oder Zahl von 0 bis 100
-            musik: wert = start, pause, weiter oder zurück; für ein bestimmtes Lied wert = start und text = Titel und Interpret
+            musik: wert = start, pause, fortsetzen (angehaltene Musik), weiter (nächstes Lied) oder zurück; für ein bestimmtes Lied wert = start und text = Titel und Interpret
             navigation: text = Ziel
             wetter: text = Ort oder leer für den eingestellten Ort, zeit = Tag wie "morgen"
             wecker_aus, timer_aus: nächsten Wecker oder laufenden Timer beenden
