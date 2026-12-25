@@ -70,7 +70,7 @@ object Vorleser {
                 val q = Stimme.quelle(ctx, stimme); val rate = q.rate
                 val fertig = HashMap<Pair<Int, Float>, Future<ShortArray>>()
                 fun hole(i: Int) = fertig.getOrPut(i to l.tempo) { val t = l.tempo; macher.submit<ShortArray> { if (l.stopp) ShortArray(0) else q.ton(alle[i], t) } }
-                val puffer = maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), rate / 2)
+                val puffer = maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), rate / 4 * 2) // Eine viertel Sekunde. Ungerade Größen lehnt Android ab.
                 val track = AudioTrack.Builder().setAudioAttributes(art)
                     .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                     .setBufferSizeInBytes(puffer).build()
