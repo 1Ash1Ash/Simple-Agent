@@ -65,8 +65,8 @@ object Einsprechen {
             if (nach < 6 && werte.size < 60) return Was.NICHTS
             redet = false; nach = 0
             val i = werte.indices.maxByOrNull { werte[it] } ?: return Was.NICHTS
-            // Andere Wörter bleiben fast immer unter diesem Wert, „Computer“ liegt auch bei schwierigen Stimmen darüber.
-            if (werte[i] < 0.005f || werte.size > 45) return Was.UNKLAR
+            // Andere Wörter bleiben fast immer unter diesem Wert, „Computer“ liegt auch bei schwierigen Stimmen meist darüber. Sonst fragt die App noch einmal.
+            if (werte[i] < 0.02f || werte.size > 45) return Was.UNKLAR
             fertig += (0 until JE_RUF).map { fenster[minOf(i + it, fenster.lastIndex)] }.reduce { x, y -> x + y }
             return Was.GUT
         }

@@ -13,9 +13,10 @@ timeout 300 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed | tr -
 "$adb" install -g -t app/build/outputs/apk/debug/app-debug.apk
 "$adb" install -g -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 "$adb" logcat -c
+schlecht=0
 timeout 900 "$adb" shell am instrument -w -r -e notClass de.simpleagent.UpdateTest de.simpleagent.test/androidx.test.runner.AndroidJUnitRunner | tee test.log || true
 "$adb" logcat -d > logcat.txt
-grep -q "^OK (" test.log || { grep -E "SimpleAgent|AndroidRuntime|libc  |DEBUG   " logcat.txt | tail -150; exit 1; }
+grep -q "^OK (" test.log || { grep -E "SimpleAgent|AndroidRuntime|libc  |DEBUG   " logcat.txt | tail -150; schlecht=1; }
 
 # Das Update ersetzt die laufende App und beendet den Test dabei. Gelungen ist es, wenn Android sie danach als neu installiert führt.
 stand() { "$adb" shell dumpsys package de.simpleagent | tr -d '\r' | grep -m1 lastUpdateTime; }
@@ -30,3 +31,4 @@ fehler() { echo "UPDATE-TEST: $1"; grep -E "SimpleAgent|AndroidRuntime|PackageIn
 grep -qE "Testserver: ab [1-9]" logcat2.txt || fehler "Der Download wurde nicht fortgesetzt"
 ! grep -q "FATAL EXCEPTION" logcat2.txt || fehler "Absturz"
 "$adb" emu kill || true
+[ "$schlecht" = 0 ]

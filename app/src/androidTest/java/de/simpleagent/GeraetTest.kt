@@ -31,7 +31,8 @@ class GeraetTest {
         val still = FloatArray(16_000) { (Math.random() * 0.002 - 0.001).toFloat() }
         val muster = WeckwortModell(ctx, null).use { m ->
             val s = Einsprechen.Sammler(m)
-            fun spiel(n: String): List<Einsprechen.Sammler.Was> = still.stuecke().map { s.hoere(it, false) } + ton(n).stuecke().map { s.hoere(it, true) } + still.stuecke().map { s.hoere(it, false) }
+            // Die Aufnahmen haben vorn und hinten Stille. Laut genug heißt hier Sprache.
+            fun spiel(n: String) = (still.stuecke() + ton(n).stuecke() + still.stuecke()).map { a -> s.hoere(a, a.sumOf { (it * it).toDouble() } / a.size > 3e-5) }
             assertTrue(Einsprechen.Sammler.Was.GUT !in spiel("jarvis.wav")); assertEquals(0, s.fertig.size)
             assertEquals(1, spiel("computer.wav").count { it == Einsprechen.Sammler.Was.GUT }); s.fertig.single()
         }
