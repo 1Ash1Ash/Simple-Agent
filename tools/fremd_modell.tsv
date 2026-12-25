@@ -1,0 +1,34 @@
+Buch einen Flug nach Mallorca	{"aktion":"termin_neu","zeit":"flug nach mallorca","text":"flug nach mallorca"}
+Fahr die Jalousien hoch	{"aktion":"navigation","text":"jalousien"}
+Lade das Handy auf	{"aktion":"app_oeffnen","text":"handy"}
+Mach Feuer	{"aktion":"lampe","wert":"an"}
+Mach das Auto an	{"aktion":"app_oeffnen","text":"auto"}
+Mach das Display aus	{"aktion":"lampe","wert":"aus"}
+Mach das Fenster zu	{"aktion":"navigation","text":"fenster"}
+Mach das Handy aus	{"aktion":"lampe","wert":"aus"}
+Mach das Internet aus	{"aktion":"lampe","wert":"aus"}
+Mach den Bildschirm dunkler	{"aktion":"lampe","wert":"aus"}
+Mach den Bildschirm heller	{"aktion":"lampe","wert":"an"}
+Mach den Computer an	{"aktion":"app_oeffnen","text":"computer"}
+Mach den Fernseher an	{"aktion":"app_oeffnen","text":"fernseher"}
+Mach den Ofen aus	{"aktion":"lampe","wert":"aus"}
+Mach den Staubsauger an	{"aktion":"lampe","wert":"an"}
+Mach die Heizung an	{"aktion":"lampe","wert":"an"}
+Mach die Heizung aus	{"aktion":"lampe","wert":"aus"}
+Mach die Kaffeemaschine an	{"aktion":"app_oeffnen","text":"kaffeemaschine"}
+Mach die Kaffeemaschine an	{"aktion":"lampe","wert":"an"}
+Mach die Klimaanlage aus	{"aktion":"lampe","wert":"aus"}
+Mach die Rollos runter	{"aktion":"musik","wert":"zurück"}
+Mach die Tür auf	{"aktion":"navigation","text":"tür"}
+Mach es einfach	{"aktion":"lampe","wert":"an"}
+Mach mal Platz	{"aktion":"navigation","text":"platz"}
+Mach weiter so	{"aktion":"musik","wert":"weiter"}
+Schalt den Fernseher aus	{"aktion":"lampe","wert":"aus"}
+Schalte das WLAN ein	{"aktion":"app_oeffnen","text":"wlan"}
+Schalte den Flugmodus ein	{"aktion":"musik","wert":"start"}
+Schalte die Waschmaschine ein	{"aktion":"app_oeffnen","text":"waschmaschine"}
+Schließ die Haustür ab	{"aktion":"navigation","text":"haustür"}
+Sing mir ein Lied vor	{"aktion":"musik","wert":"weiter"}
+Starte das Handy neu	{"aktion":"app_oeffnen","text":"handy"}
+Starte den Staubsauger	{"aktion":"app_oeffnen","text":"staubsauger"}
+Würfel mal	{"aktion":"timer","zeit":"10"}

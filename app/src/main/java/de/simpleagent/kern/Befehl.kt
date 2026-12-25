@@ -8,9 +8,10 @@ import org.json.JSONObject
 data class Befehl(val aktion: String, val zeit: String = "", val text: String = "", val wert: String = "") {
     /**
      * Kommt das Wesentliche im gesprochenen [satz] vor? Kleine Modelle erfinden sonst Angaben oder wiederholen ein Beispiel.
-     * Jede Zahl in der Zeit muss gesagt worden sein, vom Text und von der Zeit wenigstens ein Wort.
+     * Der Satz muss von der Aktion handeln, siehe [Anlass]. Jede Zahl in der Zeit muss gesagt worden sein, vom Text und von der Zeit wenigstens ein Wort.
      */
     fun belegt(satz: String): Boolean {
+        if (!Anlass.passt(this, satz)) return false
         fun worte(t: String) = Zeit.saeubern(t).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.map { w -> Zahlen.zahl(w)?.toString() ?: w }
         val da = worte(satz)
         fun drin(w: String) = da.any { it == w || w.length >= 4 && it.length >= 4 && (it.take(4) == w.take(4) || w in it || it in w) }

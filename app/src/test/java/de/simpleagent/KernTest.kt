@@ -205,6 +205,21 @@ class GehirnTest {
         val s = listOf("Computer stopp", "Computer Stopp.", "computer stopp", "Computer, Musik an", "Musik an.", "Licht an", "Ja", "ja", "Mach mal bitte das Licht aus", "mach mal bitte das licht aus")
         assertEquals(listOf("Musik an", "Mach mal bitte das Licht aus"), Weckwort.vorschlaege(s, listOf("Sternenlicht", "Computer")))
     }
+    /** Sätze ohne jeden Bezug dürfen nichts auslösen, auch wenn ein Modell es vorschlägt. Früher ging bei „Mach die Heizung an“ die Lampe an. */
+    @Test fun sachfremdesLoestNichtsAus() {
+        val erkenner = Erkenner(File("src/main/assets/erkenner.bin").inputStream()); val saetze = File("../tools/fremd.txt").readLines().filter { it.isNotBlank() }; assertTrue(saetze.size > 100)
+        // Diese suchen eine App dieses Namens und melden, dass es keine gibt.
+        val app = setOf("Starte den Staubsauger", "Starte das Handy neu")
+        for (s in saetze - app) assertEquals(s, null, Regeln.finde(s) ?: erkenner.befehl(s))
+        for (s in saetze) for (b in listOf("lampe" to "an", "lampe" to "aus", "lautstaerke" to "lauter", "wetter" to "", "timer_aus" to "", "wecker_aus" to "")) assertFalse("$b: $s", Befehl(b.first, wert = b.second).belegt(s))
+        for (s in saetze - "Sing mir ein Lied vor") assertFalse(s, Befehl("musik", wert = "start").belegt(s))
+        for (l in File("../tools/fremd_modell.tsv").readLines().filter { it.isNotBlank() }) { val (s, j) = l.split("\t"); if (s !in app) assertFalse(l, Befehl.ausJson(j)!!.belegt(s)) }
+        for (s in listOf("Mach mal Licht", "Es ist so dunkel hier", "Schalt die Taschenlampe ein", "Kannst du mir leuchten bitte", "Ich sehe nichts")) assertTrue(s, Befehl("lampe", wert = "an").belegt(s))
+        // Umgekehrt darf die Prüfung echte Befehle nicht verhindern.
+        val streng = listOf("alltag", "alltag2", "testsaetze", "blindtest").flatMap { File("../tools/$it.tsv").readLines() }.map { it.split("\t") }.filter { it.size > 1 && it[1] in Befehl.AKTIONEN }
+            .filter { !Anlass.passt(Befehl(it[1]), it[0]) && Regeln.finde(it[0]) == null }.map { it[0] }
+        assertTrue("$streng", streng.size <= 2)
+    }
     /** Was die Spracherkennung aus gesprochenen Befehlen wirklich gemacht hat, samt ihren Hörfehlern. */
     @Test fun verhoertesWirdVerstanden() {
         val erkenner = Erkenner(File("src/main/assets/erkenner.bin").inputStream())

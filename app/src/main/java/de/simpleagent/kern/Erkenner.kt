@@ -58,7 +58,9 @@ class Erkenner(ein: InputStream) {
         return klassen[z.indexOfFirst { it == max }] to 1f / summe
     }
 
-    fun befehl(satz: String): Befehl? {
+    fun befehl(satz: String): Befehl? = wahl(satz)?.takeIf { it.aktion == "app_oeffnen" && " " !in Regeln.glatt(satz) || Anlass.passt(it, satz) }
+
+    private fun wahl(satz: String): Befehl? {
         val (klasse, sicher) = rate(satz)
         if (sicher < GRENZE || klasse == Befehl.HILFE) return null
         val t = Regeln.glatt(satz)
