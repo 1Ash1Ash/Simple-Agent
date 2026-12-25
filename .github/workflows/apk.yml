@@ -46,7 +46,12 @@ jobs:
       - name: Modelle laden
         run: tools/hole_modelle.sh
       - name: Tests
-        run: ./gradlew :app:testDebugUnitTest --console=plain
+        # Android für die Tests selbst holen: Robolectric lädt es sonst ohne zweiten Versuch, und ein Aussetzer von Maven Central verhindert das Release.
+        run: |
+          D="$RUNNER_TEMP/robolectric"; J=android-all-instrumented-14-robolectric-10818077-i7.jar; mkdir -p "$D"
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 -o "$D/$J" "https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7/$J"
+          echo "3fdac2d463f431c6b8d83b9d0ca739e795de75fffedee648c6761bd4bd864701  $D/$J" | sha256sum -c --quiet
+          JAVA_TOOL_OPTIONS="-Drobolectric.offline=true -Drobolectric.dependency.dir=$D" ./gradlew :app:testDebugUnitTest --console=plain
       - name: Signierte APK bauen
         # Nur auf dem Hauptzweig: Hier entsteht das Update für die App.
         if: github.ref_name == github.event.repository.default_branch

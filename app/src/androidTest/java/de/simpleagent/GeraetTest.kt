@@ -76,4 +76,13 @@ class GeraetTest {
         assertTrue(Dienst.laeuft)
         ctx.startService(Intent(ctx, Dienst::class.java).setAction(Dienst.STOPP)); assertTrue(warte(20) { !Dienst.laeuft && Mikrofone.jetzt == null })
     }
+
+    /** Kommt die Routine zur Minute, ohne dass jemand die App anfasst? */
+    @Test fun routineLaeuftVonAllein() {
+        shell("input keyevent KEYCODE_HOME")
+        val um = java.time.LocalTime.now().plusSeconds(75).withSecond(0).withNano(0)
+        Assistent.e.routinen = listOf(de.simpleagent.kern.Routine(um, (1..7).toSet(), "Welcher Tag ist heute?")); Routinen.stelle(ctx)
+        try { assertTrue("Routine lief nicht: ${Assistent.verlauf.map { it.ich }}", warte(150) { Assistent.verlauf.any { it.ich == "Welcher Tag ist heute?" && it.stand == Eintrag.Stand.FERTIG } }) }
+        finally { Assistent.e.routinen = emptyList(); Routinen.stelle(ctx) }
+    }
 }

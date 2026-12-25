@@ -22,6 +22,9 @@ Vorab-Versionen gibt es über den Schalter **Beta-Versionen** daneben. Ohne ihn 
 | Kalender | „Was steht morgen an?“, „Trag Freitag um 15 Uhr Zahnarzt ein“ |
 | Apps und Gerät | „Öffne Spotify“, „Öffne WLAN“, „Taschenlampe an“, „Lauter“, „Nächstes Lied“, „Navigiere nach Köln“ |
 | Musik | „Spiel Bohemian Rhapsody von Queen“, „Spiel was von den Ärzten“, in der App deiner Wahl |
+| Anrufen und schreiben | „Ruf Mama an“, „Schreib Mama, dass ich später komme“, „Schreib Tom per WhatsApp, dass das Essen fertig ist“. Immer mit Rückfrage; in WhatsApp tippst du selbst auf Senden |
+| Benachrichtigungen | „Lies meine Nachrichten vor“, nur von Apps, die du unter **System** einschaltest |
+| Listen und Gedächtnis | „Setz Milch und Eier auf die Einkaufsliste“, „Merk dir, mein Fahrrad steht im Keller“, „Wo steht mein Fahrrad?“ |
 | Wetter (Internet) | „Regnet es morgen?“, „Wetter in Hamburg am Samstag“ |
 
 Mehreres in einem Satz geht auch: „Mach das Licht an und öffne Spotify“. Fehlt etwas, fragt er nach („Wie lange soll der Timer laufen?“).
@@ -31,10 +34,12 @@ Mehrere Fragen hintereinander gehen auch: Jede rutscht in die Liste, die nächst
 
 **Text** liest dir Texte vor und schreibt auf, was du diktierst. **System → Sicherung** nimmt alle Daten der App mit auf ein anderes Handy.
 
+**Befehle → Routinen** führt einen Satz zu einer Uhrzeit von allein aus, zum Beispiel jeden Morgen das Wetter.
+
 ## Rufen
 
 - Weckwort „Computer“, wenn das Zuhören an ist
-- **Einmal sprechen** in der App, die Kachel in den Schnelleinstellungen oder langer Druck auf das App-Symbol
+- **Einmal sprechen** in der App, das Widget auf dem Startbildschirm, die Kachel in den Schnelleinstellungen oder langer Druck auf das App-Symbol
 - Als „Digitaler Assistent“ des Handys (**System → Assistent wählen**) mit der Assistenten-Geste
 
 ## Wie ein Satz verarbeitet wird
