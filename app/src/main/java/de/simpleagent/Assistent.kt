@@ -81,7 +81,7 @@ object Assistent : Umgebung {
     const val KANAL_FRAGE = "frage"
 
     fun start(c: Context) {
-        ctx = c.applicationContext; e = Einstellungen(ctx); aktionen = Aktionen(ctx); ladeVerlauf()
+        ctx = c.applicationContext; e = Einstellungen(ctx); aktionen = Aktionen(ctx); Speicher.start(ctx); ladeVerlauf()
         ctx.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
             NotificationChannel(KANAL_DIENST, "Zuhören", NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(KANAL_FRAGE, "Rückfragen", NotificationManager.IMPORTANCE_HIGH),
@@ -226,6 +226,8 @@ object Assistent : Umgebung {
     }
     override fun eigeneBefehle() = e.saetze
     override fun planeSchritt(s: Schritt) = aktionen.planeSchritt(s)
+    private val frage = Regex("^(?:wo|was|wer|wann|wie|welche[rsn]?|weißt du)\\b.*", RegexOption.IGNORE_CASE)
+    override fun gemerkt(satz: String) = if (stufe(Zugriffe.GEDAECHTNIS) != Stufe.AUS && frage.matches(satz.trim()) && Speicher.jetzt.suche(satz).isNotEmpty()) Befehl("erinnern", text = satz) else null
     override fun erkenne(satz: String) = erkenner.befehl(satz)
     @Volatile private var ohneHelfer = false
     override fun helfer(): Helfer? = if (ohneHelfer) null else when (e.helfer) {

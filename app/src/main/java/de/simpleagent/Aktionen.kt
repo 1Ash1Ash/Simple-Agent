@@ -122,7 +122,34 @@ class Aktionen(private val ctx: Context) {
                 val heute = jetzt.toLocalDate(); val tag = Zeit.nurTag(b.zeit, heute) ?: heute
                 Plan(z, "Das Wetter für $ort abrufen") { WetterQuelle.sag(ort, tag) }
             }
+            "liste_dazu", "liste_weg", "liste_lesen", "liste_leeren" -> liste(z, b)
+            "merken" -> { val t = b.text.ifBlank { throw Hinweis("Was soll ich mir merken?") }
+                Plan(z, "Mir merken: $t") { Speicher.aendere { it.copy(gemerkt = it.gemerkt + t) }; "Gemerkt." } }
+            "erinnern" -> Plan(z, if (b.text.isEmpty()) "Vorlesen, was ich mir gemerkt habe" else "Nachsehen, was ich mir gemerkt habe") {
+                val l = if (b.text.isEmpty()) Speicher.jetzt.gemerkt.takeLast(5) else Speicher.jetzt.suche(b.text)
+                if (l.isEmpty()) "Dazu habe ich mir nichts gemerkt." else l.joinToString(" ") { if (it.startsWith("dass ")) "Du hast gesagt, $it." else "Du hast gesagt: $it." }
+            }
+            "vergessen" -> {
+                val weg = if (b.text.isEmpty()) Speicher.jetzt.gemerkt else Speicher.jetzt.suche(b.text)
+                if (weg.isEmpty()) throw Hinweis("Dazu habe ich mir nichts gemerkt.")
+                Plan(z, if (weg.size == 1) "Vergessen: ${weg[0]}" else "${weg.size} gemerkte Dinge vergessen") { Speicher.aendere { it.copy(gemerkt = it.gemerkt - weg.toSet()) }; "Vergessen." }
+            }
             else -> throw Hinweis("Das kann ich nicht.")
+        }
+    }
+
+    private fun liste(z: Zugriff, b: Befehl): Plan {
+        val n = Merker.liste(b.wert); val da = Speicher.jetzt.listen[n].orEmpty(); val dinge = Merker.teile(b.text); val was = Merker.aufzaehlen(dinge)
+        if (b.aktion.endsWith("dazu") || b.aktion.endsWith("weg")) if (dinge.isEmpty()) throw Hinweis("Was genau, habe ich nicht verstanden.")
+        return when (b.aktion) {
+            "liste_dazu" -> Plan(z, "$was auf die $n setzen") { Speicher.aendere { it.dazu(n, dinge) }; "$was steht auf der $n." }
+            "liste_weg" -> {
+                val rest = Speicher.jetzt.streiche(n, dinge).listen[n].orEmpty(); val weg = da - rest.toSet()
+                if (weg.isEmpty()) throw Hinweis("$was steht nicht auf der $n.")
+                Plan(z, "${Merker.aufzaehlen(weg)} von der $n streichen") { Speicher.aendere { it.streiche(n, dinge) }; "${Merker.aufzaehlen(weg)} ist gestrichen." }
+            }
+            "liste_leeren" -> { if (da.isEmpty()) throw Hinweis("Die $n ist schon leer."); Plan(z, "Die $n mit ${da.size} Einträgen leeren") { Speicher.aendere { it.leere(n) }; "Die $n ist leer." } }
+            else -> Plan(z, "Die $n vorlesen") { if (da.isEmpty()) "Die $n ist leer." else "Auf der $n: ${Merker.aufzaehlen(da)}." }
         }
     }
 

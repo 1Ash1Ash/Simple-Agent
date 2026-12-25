@@ -36,6 +36,12 @@ object Regeln {
         m("(?:zeig|zeige)(?: mir)? (?:den |die |meine |meinen |alle )?(wecker|timer)|(?:welche|wann (?:ist|geht|klingelt)) (?:der |mein |meine )?(wecker)(?: habe ich| sind an| gestellt| ist gestellt)?")
             ?.let { g -> return Befehl(g[1].ifEmpty { g[2] } + "_zeigen") }
 
+        merker(t)?.let { b ->
+            // Groß- und Kleinschreibung aus dem Gesagten zurückholen: „Mein Fahrrad“ statt „mein fahrrad“.
+            val so = text.split(Regex("[^\\p{L}\\p{N}]+")).associateBy { it.lowercase() }
+            return b.copy(text = b.text.split(" ").joinToString(" ") { so[it] ?: it })
+        }
+
         // Ab hier freier Text im Befehl. "und" kann zwei Befehle bedeuten: nicht raten.
         if (Regex("\\b(und|dann)\\b").containsMatchIn(t)) return null
 
@@ -51,6 +57,25 @@ object Regeln {
         m("(?:öffne|öffnet|starte) (?:die |den |das )?(?:app )?(.+?)(?: app)?")?.let { g ->
             if (!Regex("timer|wecker|musik|lied|stoppuhr|navigation|playlist").containsMatchIn(g[1])) return Befehl("app_oeffnen", text = g[1])
         }
+        return null
+    }
+
+    private const val LISTE = "((?:einkaufs?|aufgaben|pack|wunsch|to-? ?do-? ?|geschenke|urlaubs|film|bücher)?-?(?:liste|zettel))"
+    /** Listen und Gemerktes. "und" trennt hier Einträge, keine Befehle. */
+    private fun merker(t: String): Befehl? {
+        fun m(muster: String) = Regex("^(?:$muster)$").find(t)?.groupValues
+        val die = "(?:die |der |den |dem |das |meine |meiner |meinen |unsere |unserer )?"
+        m("(?:leere|lösche?|lösch) $die$LISTE(?: komplett| ganz)?|(?:mach )?$die$LISTE leeren")?.let { g -> return Befehl("liste_leeren", wert = Merker.liste(g[1].ifEmpty { g[2] })) }
+        m("(?:streich|streiche|lösch|lösche|entferne|nimm) (.+?) (?:von|aus) $die$LISTE(?: runter| weg)?")?.let { g -> return Befehl("liste_weg", text = g[1], wert = Merker.liste(g[2])) }
+        m("(?:was steht (?:alles |noch )?|was (?:ist|haben wir|habe ich|hab ich) (?:alles |noch )?)(?:auf|in) $die$LISTE(?: drauf)?|(?:lies|zeig|zeige|sag)(?: mir)? $die$LISTE(?: vor)?|was (?:muss|müssen|soll) (?:ich|wir) (?:noch )?(einkaufen|kaufen)")
+            ?.let { g -> return Befehl("liste_lesen", wert = Merker.liste(g[1].ifEmpty { g[2] })) }
+        m("(?:(?:setz|setze|schreib|schreibe|pack|packe|tu|füg|füge|nimm|mach|notier|notiere)(?: mir)? )?(.+?) (?:auf|zu|zur|in) $die$LISTE(?: hinzu| dazu| drauf| setzen| schreiben| packen)?")
+            ?.let { g -> if (!Regex("\\b(?:was|wie|steht|öffne|geh|suche?)\\b").containsMatchIn(g[1])) return Befehl("liste_dazu", text = g[1], wert = Merker.liste(g[2])) }
+        m("(?:merk|merke) dir(?: bitte)?(?: mal)?,? (.+)")?.let { g -> if (g[1] !in setOf("das", "es", "was")) return Befehl("merken", text = g[1]) }
+        m("was (?:hast|sollst|solltest) du dir (?:alles )?(?:gemerkt|merken)(?: über (.+))?|(?:was|erinnerst du dich) weißt du (?:noch )?über (.+)|erinnerst du dich an (.+)")
+            ?.let { g -> val w = g.drop(1).firstOrNull { it.isNotEmpty() }.orEmpty(); return if (w.isNotEmpty() && !w.startsWith("mein")) if (g[1].isNotEmpty()) Befehl("erinnern", text = w) else null else Befehl("erinnern", text = w) }
+        m("vergiss (?:alles|was du dir gemerkt hast|alles was du dir gemerkt hast)")?.let { return Befehl("vergessen") }
+        m("vergiss (?:das mit |die sache mit )?(.+)")?.let { g -> if (g[1] !in setOf("es", "das", "nicht", "mich nicht")) return Befehl("vergessen", text = g[1]) }
         return null
     }
 

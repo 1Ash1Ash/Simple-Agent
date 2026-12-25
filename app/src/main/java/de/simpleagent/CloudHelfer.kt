@@ -86,6 +86,9 @@ class CloudHelfer(private val schluessel: String?, private val modell: CloudMode
             wetter: text = Ort oder leer für den eingestellten Ort, zeit = Tag wie "morgen"
             wecker_aus, timer_aus: nächsten Wecker oder laufenden Timer beenden
             wecker_zeigen, timer_zeigen: Liste in der Uhr-App öffnen
+            liste_dazu, liste_weg: text = Einträge mit Komma getrennt, wert = Name der Liste, üblich ist "Einkaufsliste"
+            liste_lesen, liste_leeren: wert = Name der Liste
+            merken: text = was das Handy sich merken soll; erinnern: text = Stichwort; vergessen: text = Stichwort
         """.trimIndent() + eigene.joinToString("") { "\n${it.first}: ${it.second}. text = freie Angabe" } +
             "\n\nNicht benutzte Felder bleiben leer. Du siehst weder Kalender noch andere Daten des Handys. Geht etwas nicht, sag das in antwort."
         val jetzt = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d.M.yyyy, HH:mm", Locale.GERMAN))

@@ -20,10 +20,13 @@ object Zugriffe {
 
     val WETTER = Zugriff("wetter", "Wetter", "Fragt den Deutschen Wetterdienst (Bright Sky). Gesendet wird nur der Ort, den du nennst oder einträgst, nie dein Standort")
 
+    val LISTEN = Zugriff("listen", "Listen", "Einkaufsliste und andere Listen. Alles bleibt auf dem Handy")
+    val GEDAECHTNIS = Zugriff("gedaechtnis", "Gedächtnis", "Merkt sich, was du mir sagst, und antwortet später daraus. Alles bleibt auf dem Handy")
+
     val LINKS = Zugriff("links", "Links öffnen", "Für deine eigenen Befehle: öffnet die Adresse, die du eingetragen hast")
     val WEB = Zugriff("web", "Web-Aufrufe", "Für deine eigenen Befehle: ruft eine Adresse im Hintergrund auf, z. B. fürs Smart Home")
 
-    val FEST = listOf(WECKER, KALENDER_LESEN, KALENDER_SCHREIBEN, APPS, LAMPE, LAUTSTAERKE, MUSIK, NAVIGATION, WETTER, LINKS, WEB, CLOUD)
+    val FEST = listOf(WECKER, KALENDER_LESEN, KALENDER_SCHREIBEN, APPS, LAMPE, LAUTSTAERKE, MUSIK, NAVIGATION, WETTER, LISTEN, GEDAECHTNIS, LINKS, WEB, CLOUD)
 
     fun fuer(aktion: String): Zugriff? = when (aktion) {
         "timer", "wecker", "wecker_aus", "timer_aus", "wecker_zeigen", "timer_zeigen" -> WECKER
@@ -35,6 +38,8 @@ object Zugriffe {
         "musik" -> MUSIK
         "navigation" -> NAVIGATION
         "wetter" -> WETTER
+        "liste_dazu", "liste_weg", "liste_lesen", "liste_leeren" -> LISTEN
+        "merken", "erinnern", "vergessen" -> GEDAECHTNIS
         else -> null
     }
 }

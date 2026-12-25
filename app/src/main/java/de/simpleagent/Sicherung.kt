@@ -19,7 +19,7 @@ object Sicherung {
         val e = Assistent.e
         return JSONObject().put("art", ART).put("version", 1).put("app", BuildConfig.VERSION_NAME)
             .put("einstellungen", JSONObject(e.alles().filterKeys { it !in NICHT }))
-            .put("verlauf", Eintrag.zuJson(Assistent.verlauf.toList())).apply {
+            .put("verlauf", Eintrag.zuJson(Assistent.verlauf.toList())).put("merker", Speicher.jetzt.zuJson()).apply {
                 Dienst.datei(ctx).takeIf { e.weckwortDatei != null && it.exists() }?.let { put("weckwort_inhalt", Base64.encodeToString(it.readBytes(), Base64.NO_WRAP)) }
                 if (mitSchluessel) e.cloudSchluessel?.let { put("cloud_schluessel", it) }
             }.toString(1)
@@ -48,6 +48,7 @@ object Sicherung {
         if (wort != null) Dienst.datei(ctx).writeBytes(wort) else { e.weckwortDatei = null; Dienst.datei(ctx).delete() }
         i.o.optString("cloud_schluessel").ifEmpty { null }?.let { e.cloudSchluessel = it }
         Assistent.ersetzeVerlauf(i.o.optJSONArray("verlauf") ?: JSONArray())
+        val m = i.o.optJSONObject("merker")?.let(de.simpleagent.kern.Merker::ausJson) ?: de.simpleagent.kern.Merker(); Speicher.aendere { m }
         return Zugriffe.FEST.filter { z -> e.stufe(z) != Stufe.AUS && z.systemrechte.any { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } }
             .onEach { e.setze(it, Stufe.AUS) }.map { it.name }
     }

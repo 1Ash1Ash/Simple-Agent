@@ -171,6 +171,25 @@ class GehirnTest {
         } }
     }
 
+    @Test fun listenUndGedaechtnis() {
+        fun r(s: String) = Regeln.finde(s)
+        for (s in listOf("Setz Milch und Eier auf die Einkaufsliste", "Schreib Milch und Eier auf den Einkaufszettel", "Milch und Eier auf die Liste", "Füge Milch und Eier zur Einkaufsliste hinzu"))
+            assertEquals(s, Befehl("liste_dazu", text = "Milch und Eier", wert = "Einkaufsliste"), r(s))
+        assertEquals("Aufgabenliste", r("Setz Steuer machen auf die To-do-Liste")?.wert)
+        for (s in listOf("Was steht auf der Einkaufsliste?", "Lies mir die Einkaufsliste vor", "Was muss ich noch einkaufen?")) assertEquals(s, "liste_lesen", r(s)?.aktion)
+        assertEquals(Befehl("liste_weg", text = "die Milch", wert = "Einkaufsliste"), r("Streich die Milch von der Einkaufsliste"))
+        assertEquals("liste_leeren", r("Leere die Einkaufsliste")?.aktion)
+        assertEquals("merken", r("Merk dir, dass mein Fahrrad im Keller steht")?.aktion); assertEquals("erinnern", r("Was hast du dir gemerkt?")?.aktion)
+        assertEquals("vergessen", r("Vergiss das mit dem Fahrrad")?.aktion)
+        for (s in listOf("Öffne die Playlist", "Vergiss es", "Was weißt du über Napoleon", "Was steht morgen an")) assertFalse(s, r(s)?.aktion.orEmpty().let { it.startsWith("liste") || it in setOf("merken", "erinnern", "vergessen") })
+        var m = Merker().dazu("Einkaufsliste", Merker.teile("die milch, 6 eier und brot")).dazu("Einkaufsliste", listOf("milch"))
+        assertEquals(listOf("Milch", "6 eier", "Brot"), m.listen["Einkaufsliste"])
+        m = m.streiche("Einkaufsliste", listOf("Eier")); assertEquals(listOf("Milch", "Brot"), m.listen["Einkaufsliste"])
+        m = m.copy(gemerkt = listOf("dass mein Fahrrad im Keller steht", "mein Spind hat die Nummer 12"))
+        assertEquals(1, m.suche("Wo ist mein Fahrrad?").size); assertEquals(1, m.suche("Welche Nummer hat mein Spind?").size)
+        assertEquals(0, m.suche("Wo ist mein Auto?").size); assertEquals(0, m.suche("Was ist das?").size)
+        assertEquals(m, Merker.ausJson(m.zuJson()))
+    }
     @Test fun headsetGehtVor() {
         val (b, k, h) = Mikrofone.Art.entries; val auto = MikrofonWahl.AUTO
         assertEquals(listOf(b, h), Mikrofone.reihe(setOf(b, h), auto, true))

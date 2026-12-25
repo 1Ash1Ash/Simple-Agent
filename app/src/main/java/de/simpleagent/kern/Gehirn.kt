@@ -39,6 +39,8 @@ interface Umgebung {
     fun sofort(satz: String): String?
     fun eigeneBefehle(): List<EigenerSatz>
     fun planeSchritt(s: Schritt): Plan
+    /** Beantwortet das Gemerkte diese Frage? */
+    fun gemerkt(satz: String): Befehl? = null
     /** Winziger eingebauter Erkenner. Null heißt: unsicher, weitergeben. */
     fun erkenne(satz: String): Befehl?
     /** Null, wenn kein Helfer eingestellt ist. */
@@ -109,6 +111,7 @@ class Gehirn(private val u: Umgebung, private val stueck: (String) -> Unit = {})
         u.sofort(satz)?.let { wege += Weg.SOFORT; return it }
         Regeln.finde(satz)?.let { wege += Weg.REGEL; return befehl(it) }
         mehrere(satz)?.let { l -> return l.joinToString(" ") { try { it() } catch (h: Hinweis) { h.text } } }
+        u.gemerkt(satz)?.let { wege += Weg.REGEL; return befehl(it) }
         u.erkenne(satz)?.let { wege += Weg.SCHNELL; return befehl(it) }
 
         val helfer = u.helfer()
@@ -168,7 +171,7 @@ class Gehirn(private val u: Umgebung, private val stueck: (String) -> Unit = {})
         const val MAX_SCHRITTE = 5
         const val ERLEDIGT = "Erledigt."
         private val LEICHT = setOf("app_oeffnen", "lampe", "lautstaerke", "musik", "navigation", "wecker_zeigen", "timer_zeigen")
-        private val WICHTIG = setOf("wecker", "timer", "termin_neu", "wecker_aus", "timer_aus")
+        private val WICHTIG = setOf("liste_dazu", "liste_weg", "liste_leeren", "merken", "vergessen", "wecker", "timer", "termin_neu", "wecker_aus", "timer_aus")
         private val EINWORT = setOf("lauter", "leiser", "stumm", "musik")
         fun kennung(a: EigeneApp, b: EigenerBefehl) = "${a.paket}/${b.name}"
 
